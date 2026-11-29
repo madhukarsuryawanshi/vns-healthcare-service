@@ -150,6 +150,8 @@ class CustomerControllerTest {
         assertEquals(LocalDate.of(2028, 3, 1), model.getAttribute("nextMonth"));
         assertEquals(monthlyRoster, model.getAttribute("attendanceByEmployee"));
         assertEquals(java.util.Collections.emptyMap(), model.getAttribute("dutiesByKey"));
+        assertEquals(0, model.getAttribute("presentCount"));
+        assertEquals(0, model.getAttribute("holdCount"));
     }
 
     @Test

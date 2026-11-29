@@ -16,8 +16,18 @@
             <h3 th:text="${#temporals.format(date, 'MMMM yyyy')}">November 2026</h3>
             <a class="btn ghost small" th:href="@{/customers/attendance(date=${nextMonth})}">Next month ›</a>
         </div>
-        <div class="sub" style="margin-top:10px;">
-            P = Present · HOLD = Absent
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:10px;">
+            <div style="display:flex; gap:12px; align-items:center;">
+                <strong style="color:#15803d;">P = Present</strong>
+                <span style="color:#64748b;">|</span>
+                <strong style="color:#dc2626;">HOLD = Absent</strong>
+            </div>
+            <strong th:if="${currentDay >= date and currentDay <= date.withDayOfMonth(date.lengthOfMonth())}">
+                <span th:text="${#temporals.format(currentDay, 'dd MMM yyyy')} + ' — ' ">Today —</span>
+                <span style="color:#15803d;" th:text="'P: ' + ${presentCount}">P: 0</span>
+                <span style="color:#64748b;"> | </span>
+                <span style="color:#dc2626;" th:text="'HOLD: ' + ${holdCount}">HOLD: 0</span>
+            </strong>
         </div>
     </div>
 
