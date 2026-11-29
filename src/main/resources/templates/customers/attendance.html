@@ -22,12 +22,12 @@
                 <span style="color:#64748b;">|</span>
                 <strong style="color:#dc2626;">HOLD = Absent</strong>
             </div>
-            <strong th:if="${currentDay >= date and currentDay <= date.withDayOfMonth(date.lengthOfMonth())}">
-                <span th:text="${#temporals.format(currentDay, 'dd MMM yyyy')} + ' — ' ">Today —</span>
-                <span style="color:#15803d;" th:text="'P: ' + ${presentCount}">P: 0</span>
-                <span style="color:#64748b;"> | </span>
-                <span style="color:#dc2626;" th:text="'HOLD: ' + ${holdCount}">HOLD: 0</span>
-            </strong>
+            <div th:if="${currentDay >= date and currentDay <= date.withDayOfMonth(date.lengthOfMonth())}" style="display:flex; gap:12px; align-items:center;">
+                <strong th:text="${#temporals.format(currentDay, 'dd MMM yyyy')} + ' — ' ">Today —</strong>
+                <strong style="color:#15803d;" th:text="'P: ' + ${presentCount}">P: 0</strong>
+                <strong style="color:#64748b;">|</strong>
+                <strong style="color:#dc2626;" th:text="'HOLD: ' + ${holdCount}">HOLD: 0</strong>
+            </div>
         </div>
     </div>
 
