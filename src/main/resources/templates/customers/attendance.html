@@ -79,7 +79,7 @@
         }
     </style>
     <div class="panel" style="overflow:auto; max-height:calc(100vh - 240px);">
-        <table id="patient-attendance-table" th:if="${!customers.isEmpty()}" style="min-width:max-content;">
+        <table id="patient-attendance-table" th:if="${!customers.isEmpty()}" data-pagination-disabled="true" style="min-width:max-content;">
             <thead>
             <tr>
                 <th>Patient ID</th>
@@ -112,6 +112,61 @@
             </tbody>
         </table>
         <p class="empty" th:if="${customers.isEmpty()}">No patients found.</p>
+        <div id="patient-attendance-pagination" style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:12px;"></div>
     </div>
+    <script>
+        (function () {
+            var table = document.getElementById('patient-attendance-table');
+            var pagination = document.getElementById('patient-attendance-pagination');
+            if (!table || !pagination) return;
+            var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+            var pageSize = 10;
+            var currentPage = 1;
+
+            function visiblePages(totalPages) {
+                var start = Math.max(1, currentPage - 1);
+                if (start + 2 > totalPages) start = Math.max(1, totalPages - 2);
+                var result = [];
+                for (var page = start; page <= Math.min(totalPages, start + 2); page++) result.push(page);
+                return result;
+            }
+
+            function render() {
+                var totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+                currentPage = Math.min(currentPage, totalPages);
+                rows.forEach(function (row, index) {
+                    row.style.display = (index >= (currentPage - 1) * pageSize && index < currentPage * pageSize) ? '' : 'none';
+                });
+                pagination.innerHTML = '';
+
+                var prev = document.createElement('button');
+                prev.type = 'button';
+                prev.className = 'page-btn';
+                prev.textContent = 'Prev';
+                prev.disabled = currentPage === 1;
+                prev.addEventListener('click', function () { if (currentPage > 1) { currentPage--; render(); } });
+                pagination.appendChild(prev);
+
+                visiblePages(totalPages).forEach(function (page) {
+                    var button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'page-btn' + (page === currentPage ? ' active' : '');
+                    button.textContent = String(page);
+                    button.addEventListener('click', function () { currentPage = page; render(); });
+                    pagination.appendChild(button);
+                });
+
+                var next = document.createElement('button');
+                next.type = 'button';
+                next.className = 'page-btn';
+                next.textContent = 'Next';
+                next.disabled = currentPage === totalPages;
+                next.addEventListener('click', function () { if (currentPage < totalPages) { currentPage++; render(); } });
+                pagination.appendChild(next);
+            }
+
+            render();
+        })();
+    </script>
 </section>
 </html>

@@ -230,10 +230,26 @@ public class CustomerDutyService {
         for (CustomerDuty duty : duties) {
             byDay.put(duty.getDutyDate(), duty);
         }
+        CustomerDuty carry = null;
+        List<CustomerDuty> prior = dutyRepository.findBeforeForCustomer(customer.getId(), from);
+        if (prior != null && !prior.isEmpty()) {
+            carry = prior.get(0);
+        }
+
         int billable = 0;
         LocalDate day = from;
         while (!day.isAfter(to)) {
             CustomerDuty duty = byDay.get(day);
+            if (duty != null) {
+                carry = duty;
+            } else if (carry != null) {
+                CustomerDuty carried = new CustomerDuty();
+                carried.setCustomer(customer);
+                carried.setDutyDate(day);
+                carried.setHold(carry.isHold());
+                carried.setEmployee(carry.isHold() ? null : carry.getEmployee());
+                duty = carried;
+            }
             if (isBillable(duty)) {
                 billable++;
             }
