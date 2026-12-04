@@ -318,7 +318,25 @@ public class CustomerController {
         Map<Long, Map<String, com.vns.healthcare.entity.Attendance>> attendanceByEmployee = attendanceService.monthlyRoster(monthStart);
         List<LocalDate> monthDays = dutyService.daysInRange(monthStart, monthEnd);
 
+        LocalDate currentDay = LocalDate.now();
+        int presentCount = 0;
+        int holdCount = 0;
+        if (!monthStart.isAfter(currentDay) && !monthEnd.isBefore(currentDay)) {
+            for (Customer customer : customers) {
+                CustomerDuty duty = dutiesByKey.get(customer.getId() + "|" + currentDay.toString());
+                if (duty == null) continue;
+                if (duty.isHold()) {
+                    holdCount++;
+                } else if (duty.getEmployee() != null) {
+                    presentCount++;
+                }
+            }
+        }
+
         model.addAttribute("page", "customers");
+        model.addAttribute("presentCount", presentCount);
+        model.addAttribute("holdCount", holdCount);
+        model.addAttribute("currentDay", currentDay);
         model.addAttribute("date", monthStart);
         model.addAttribute("monthDays", monthDays);
         model.addAttribute("customers", customers);

@@ -252,6 +252,29 @@ class CustomerDutyServiceTest {
     }
 
     @Test
+    void calculateCharges_carriesLatestEmployeeThroughMissingDaysToTwentyNine() {
+        Customer customer = customer(10L, "CUS-1001", "Malti Pande");
+        customer.setCharges(new BigDecimal("1000.00"));
+        Employee employee = employee(20L, "EMP-1007", "Khusboo Kumari");
+
+        CustomerDuty nov1 = new CustomerDuty();
+        nov1.setCustomer(customer);
+        nov1.setDutyDate(LocalDate.of(2026, 11, 1));
+        nov1.setEmployee(employee);
+        nov1.setHold(false);
+
+        when(dutyRepository.findForCustomerInRange(10L, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 29)))
+                .thenReturn(Collections.singletonList(nov1));
+        when(dutyRepository.findBeforeForCustomer(10L, LocalDate.of(2026, 11, 1)))
+                .thenReturn(Collections.emptyList());
+
+        BigDecimal total = customerDutyService.calculateCharges(
+                customer, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 29));
+
+        assertEquals(new BigDecimal("29000.00"), total);
+    }
+
+    @Test
     void calculateCharges_ignoresHoldDaysEvenWhenEmployeeIsAssigned() {
         Customer customer = customer(10L, "CUS-1001", "Sarla Malhotra");
         customer.setCharges(BigDecimal.valueOf(1000));
