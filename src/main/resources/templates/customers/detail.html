@@ -326,7 +326,24 @@
             </div>
         </div>
         <div style="overflow-x:auto; margin-top:12px;">
-            <table data-pagination-disabled="true" style="width:100%; border-collapse:collapse; min-width:760px;">
+            <table class="charges-paid-status-table" data-pagination-disabled="true" style="width:100%; border-collapse:collapse; min-width:760px;">
+                <style>
+                    .charges-paid-status-table th {
+                        background:#d1d5db;
+                        color:#1f2937;
+                        text-align:center !important;
+                        border:1px solid #9ca3af !important;
+                    }
+                    .charges-paid-status-table input,
+                    .charges-paid-status-table select,
+                    .charges-paid-status-table textarea,
+                    .charges-paid-status-table button {
+                        border-color:#9ca3af;
+                    }
+                    .charges-paid-status-table .sub {
+                        color:#e5e7eb;
+                    }
+                </style>
                 <thead>
                 <tr>
                     <th style="padding:8px 10px; border:1px solid var(--line); text-align:left;">Month</th>
@@ -350,7 +367,7 @@
                             <input type="hidden" name="chargeYear" th:value="${chargeStatusYear}"/>
                             <input type="hidden" name="tab" value="charges-tab"/>
                             <input type="hidden" name="month" th:value="${monthRow.monthValue}"/>
-                            <select name="status" style="max-width:180px;" th:disabled="${monthRow.status != null and monthRow.status.name() == 'PAID'}">
+                            <select name="status" style="max-width:180px;" disabled="disabled">
                                 <option th:each="statusItem : ${chargeStatuses}"
                                         th:value="${statusItem}"
                                         th:text="${statusItem.name() == 'UNPAID' ? 'Unpaid' : (statusItem.name() == 'IN_PROGRESS' ? 'In progress' : 'Paid')}"
@@ -358,21 +375,24 @@
                             </select>
                     </td>
                     <td style="padding:8px 10px; border:1px solid var(--line);">
-                            <input type="date" name="paidOn" style="width:100%; max-width:150px;" required="required" data-paid-on-input
+                            <input type="date" name="paidOn" style="width:100%; max-width:150px;" required="required" data-paid-on-input disabled="disabled"
                                    th:value="${monthRow.record != null and monthRow.record.paidOn != null} ? ${#temporals.format(monthRow.record.paidOn, 'yyyy-MM-dd')} : ''"/>
                     </td>
                     <td style="padding:8px 10px; border:1px solid var(--line);">
-                            <input type="number" name="receivedAmount" min="0" th:max="${monthRow.totalAmount}" step="0.01" required="required"
+                            <input type="number" name="receivedAmount" min="0" th:max="${monthRow.totalAmount}" step="0.01" required="required" disabled="disabled"
                                    th:data-monthly-total="${monthRow.totalAmount}" style="width:100%; max-width:150px;"
                                    th:value="${monthRow.record != null and monthRow.record.receivedAmount != null} ? ${monthRow.record.receivedAmount} : '0.00'" placeholder="0.00"/>
                     </td>
                     <td data-balance-cell style="padding:8px 10px; border:1px solid var(--line); text-align:right; font-weight:700;"
                         th:text="${monthRow.balanceAmount != null} ? ${#numbers.formatDecimal(monthRow.balanceAmount, 1, 'COMMA', 2, 'POINT')} : '0.00'">0.00</td>
                     <td style="padding:8px 10px; border:1px solid var(--line);">
-                            <textarea name="remarks" rows="2" style="width:100%; min-width:180px; resize:vertical;" th:text="${monthRow.record != null} ? ${monthRow.record.remarks} : ''"></textarea>
+                            <textarea name="remarks" rows="2" style="width:100%; min-width:180px; resize:vertical;" disabled="disabled" th:text="${monthRow.record != null} ? ${monthRow.record.remarks} : ''"></textarea>
                     </td>
                     <td style="padding:8px 10px; border:1px solid var(--line); text-align:center;">
-                            <button class="btn secondary small" type="submit" th:disabled="${monthRow.status != null and monthRow.status.name() == 'PAID'}">Save</button>
+                        <div style="display:flex; justify-content:center; gap:6px;">
+                            <button class="btn ghost small" type="button" data-charge-edit>Edit</button>
+                            <button class="btn secondary small" type="submit" disabled="disabled">Save</button>
+                        </div>
                         </form>
                         <span th:unless="${canWriteCustomers and !customer.closed and monthRow.editable}" class="sub">Not available</span>
                     </td>
@@ -564,6 +584,33 @@
                 });
             }
             bindReceivedAmountBalanceUpdates();
+
+            document.querySelectorAll('[data-charge-edit]').forEach(function (editButton) {
+                editButton.addEventListener('click', function () {
+                    document.querySelectorAll('form[data-charge-status-form]').forEach(function (otherForm) {
+                        var otherRow = otherForm.closest('tr');
+                        if (!otherRow) return;
+                        otherRow.querySelectorAll('select, input[type="date"], input[name="receivedAmount"], textarea').forEach(function (field) {
+                            field.disabled = true;
+                        });
+                        var otherSave = otherRow.querySelector('button[type="submit"]');
+                        if (otherSave) otherSave.disabled = true;
+                        var otherEdit = otherRow.querySelector('[data-charge-edit]');
+                        if (otherEdit) otherEdit.disabled = false;
+                    });
+
+                    var row = editButton.closest('tr');
+                    if (!row) return;
+                    row.querySelectorAll('select, input[type="date"], input[name="receivedAmount"], textarea').forEach(function (field) {
+                        field.disabled = false;
+                    });
+                    var saveButton = row.querySelector('button[type="submit"]');
+                    if (saveButton) saveButton.disabled = false;
+                    editButton.disabled = true;
+                    var statusSelect = row.querySelector('select[name="status"]');
+                    if (statusSelect) statusSelect.focus();
+                });
+            });
 
             document.addEventListener('submit', function (event) {
                 var form = event.target && event.target.closest ? event.target.closest('form[data-charge-status-form]') : null;
