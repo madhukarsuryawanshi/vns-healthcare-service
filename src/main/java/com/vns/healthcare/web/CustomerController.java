@@ -456,7 +456,17 @@ public class CustomerController {
         model.addAttribute("bankAccounts", businessBankAccountRepository.findAll());
         model.addAttribute("customerInvoices", customerInvoiceRepository.findByCustomerOrderByFromDateDesc(customer));
         model.addAttribute("chargeStatusYear", selectedChargeYear);
-        model.addAttribute("chargeStatusMonths", chargeStatusService.monthsForCustomer(customer, selectedChargeYear));
+        java.util.List<CustomerChargeMonthView> chargeStatusMonths = chargeStatusService.monthsForCustomer(customer, selectedChargeYear);
+        YearMonth chargesThisMonth = YearMonth.from(billTo);
+        if (selectedChargeYear == chargesThisMonth.getYear()) {
+            for (CustomerChargeMonthView monthView : chargeStatusMonths) {
+                if (monthView.getMonth().equals(chargesThisMonth)) {
+                    monthView.setTotalAmount(runningTotal);
+                    break;
+                }
+            }
+        }
+        model.addAttribute("chargeStatusMonths", chargeStatusMonths);
         model.addAttribute("chargeStatuses", com.vns.healthcare.domain.ChargePayStatus.values());
         model.addAttribute("chargeStatusPrevYear", selectedChargeYear - 1);
         model.addAttribute("chargeStatusNextYear", selectedChargeYear + 1);

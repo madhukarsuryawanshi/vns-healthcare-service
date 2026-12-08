@@ -13,7 +13,7 @@ public class CustomerChargeMonthView {
     private final ChargePayStatus status;
     private final CustomerChargeStatus record;
     private final boolean editable;
-    private final BigDecimal totalAmount;
+    private BigDecimal totalAmount;
 
     public CustomerChargeMonthView(YearMonth month, ChargePayStatus status, CustomerChargeStatus record, LocalDate serviceStartDate) {
         this(month, status, record, serviceStartDate, BigDecimal.ZERO);
@@ -68,9 +68,18 @@ public class CustomerChargeMonthView {
         return totalAmount;
     }
 
+    public void setTotalAmount(BigDecimal totalAmount) {
+        this.totalAmount = totalAmount == null ? BigDecimal.ZERO : totalAmount;
+    }
+
     public BigDecimal getBalanceAmount() {
         if (record != null && record.getBalanceAmount() != null) {
-            return record.getBalanceAmount();
+            BigDecimal receivedAmount = record.getReceivedAmount() == null ? BigDecimal.ZERO : record.getReceivedAmount();
+            BigDecimal persistedBalance = record.getBalanceAmount();
+            BigDecimal recalculatedBalance = totalAmount.subtract(receivedAmount);
+            if (persistedBalance.compareTo(recalculatedBalance) == 0) {
+                return persistedBalance;
+            }
         }
         BigDecimal receivedAmount = record != null && record.getReceivedAmount() != null
                 ? record.getReceivedAmount()
