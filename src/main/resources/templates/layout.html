@@ -397,6 +397,29 @@ document.addEventListener('DOMContentLoaded', initFlashMessages);
 if (document.readyState === 'interactive' || document.readyState === 'complete') {
     initFlashMessages();
 }
+
+window.showVnsFlash = function (message, type) {
+    if (!message) return;
+    document.querySelectorAll('.flash[data-dynamic-vns-flash="true"]').forEach(function (oldFlash) {
+        if (oldFlash.parentNode) oldFlash.parentNode.removeChild(oldFlash);
+    });
+    var flash = document.createElement('div');
+    flash.className = 'flash' + (type === 'error' ? ' error' : '') + ' flash-hidden';
+    flash.setAttribute('data-dynamic-vns-flash', 'true');
+    flash.textContent = message;
+    document.body.appendChild(flash);
+    requestAnimationFrame(function () {
+        flash.classList.remove('flash-hidden');
+    });
+    var removeFlash = function () {
+        flash.classList.add('flash-hidden');
+        setTimeout(function () {
+            if (flash.parentNode) flash.parentNode.removeChild(flash);
+        }, 180);
+    };
+    flash.addEventListener('click', removeFlash, { once: true });
+    setTimeout(removeFlash, 3000);
+};
         if (savedTheme) {
             root.setAttribute('data-theme', savedTheme);
         }
@@ -690,7 +713,7 @@ if (document.readyState === 'interactive' || document.readyState === 'complete')
 
         function addTablePagination() {
             document.querySelectorAll('table').forEach(function (table) {
-                if (table.dataset.paginationBound === 'true' || table.closest('.data-table-shell') || table.classList.contains('attendance-table')) {
+                if (table.dataset.paginationBound === 'true' || table.dataset.paginationDisabled === 'true' || table.closest('.data-table-shell') || table.classList.contains('attendance-table')) {
                     return;
                 }
                if (table.dataset.serverPaginated === 'true' || table.closest('[data-server-paginated="true"]')) {

@@ -5,6 +5,7 @@ import com.vns.healthcare.entity.CustomerChargeStatus;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.math.BigDecimal;
 
 public class CustomerChargeMonthView {
 
@@ -12,12 +13,18 @@ public class CustomerChargeMonthView {
     private final ChargePayStatus status;
     private final CustomerChargeStatus record;
     private final boolean editable;
+    private final BigDecimal totalAmount;
 
     public CustomerChargeMonthView(YearMonth month, ChargePayStatus status, CustomerChargeStatus record, LocalDate serviceStartDate) {
+        this(month, status, record, serviceStartDate, BigDecimal.ZERO);
+    }
+
+    public CustomerChargeMonthView(YearMonth month, ChargePayStatus status, CustomerChargeStatus record, LocalDate serviceStartDate, BigDecimal totalAmount) {
         this.month = month;
         this.status = status;
         this.record = record;
         this.editable = serviceStartDate == null || !month.isBefore(YearMonth.from(serviceStartDate));
+        this.totalAmount = totalAmount == null ? BigDecimal.ZERO : totalAmount;
     }
 
     public YearMonth getMonth() {
@@ -55,6 +62,21 @@ public class CustomerChargeMonthView {
 
     public boolean isUnpaid() {
         return status == ChargePayStatus.UNPAID;
+    }
+
+    public BigDecimal getTotalAmount() {
+        return totalAmount;
+    }
+
+    public BigDecimal getBalanceAmount() {
+        if (record != null && record.getBalanceAmount() != null) {
+            return record.getBalanceAmount();
+        }
+        BigDecimal receivedAmount = record != null && record.getReceivedAmount() != null
+                ? record.getReceivedAmount()
+                : BigDecimal.ZERO;
+        BigDecimal balance = totalAmount.subtract(receivedAmount);
+        return balance.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : balance;
     }
 
     public boolean isEditable() {
