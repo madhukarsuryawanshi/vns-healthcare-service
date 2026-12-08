@@ -95,11 +95,11 @@
                     <th:block th:with="duty=${dutiesByKey.get(customer.id + '|' + #temporals.format(day, 'yyyy-MM-dd'))}">
                         <div th:if="${duty == null or (duty.hold == false and duty.employee == null)}">&nbsp;</div>
                         <div th:if="${duty != null and duty.hold}" style="line-height:1.2;">
-                            <strong>HOLD</strong>
+                            <strong style="color:#dc2626;">HOLD</strong>
                         </div>
                         <div th:if="${duty != null and !duty.hold and duty.employee != null}" style="line-height:1.2;">
                             <th:block th:with="employeeAttendance=${attendanceByEmployee.get(duty.employee.id) != null ? attendanceByEmployee.get(duty.employee.id).get(#temporals.format(day, 'yyyy-MM-dd')) : null}">
-                                <strong th:if="${employeeAttendance == null or employeeAttendance.status.name() == 'PRESENT'}">P</strong>
+                                <strong th:if="${employeeAttendance == null or employeeAttendance.status.name() == 'PRESENT'}" style="color:#15803d;">P</strong>
                                 <strong th:if="${employeeAttendance != null and employeeAttendance.status.name() == 'ABSENT'}">A</strong>
                                 <strong th:if="${employeeAttendance != null and employeeAttendance.status.name() == 'HALF_DAY'}">HALF</strong>
                                 <strong th:if="${employeeAttendance != null and employeeAttendance.status.name() == 'LEAVE'}">BENCH</strong>
