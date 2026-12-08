@@ -456,7 +456,17 @@ public class CustomerController {
         model.addAttribute("bankAccounts", businessBankAccountRepository.findAll());
         model.addAttribute("customerInvoices", customerInvoiceRepository.findByCustomerOrderByFromDateDesc(customer));
         model.addAttribute("chargeStatusYear", selectedChargeYear);
-        model.addAttribute("chargeStatusMonths", chargeStatusService.monthsForCustomer(customer, selectedChargeYear));
+        java.util.List<CustomerChargeMonthView> chargeStatusMonths = chargeStatusService.monthsForCustomer(customer, selectedChargeYear);
+        YearMonth chargesThisMonth = YearMonth.from(billTo);
+        if (selectedChargeYear == chargesThisMonth.getYear()) {
+            for (CustomerChargeMonthView monthView : chargeStatusMonths) {
+                if (monthView.getMonth().equals(chargesThisMonth)) {
+                    monthView.setTotalAmount(runningTotal);
+                    break;
+                }
+            }
+        }
+        model.addAttribute("chargeStatusMonths", chargeStatusMonths);
         model.addAttribute("chargeStatuses", com.vns.healthcare.domain.ChargePayStatus.values());
         model.addAttribute("chargeStatusPrevYear", selectedChargeYear - 1);
         model.addAttribute("chargeStatusNextYear", selectedChargeYear + 1);
@@ -782,28 +792,40 @@ public class CustomerController {
 
     @PreAuthorize("hasAuthority('customers:write') or hasRole('ADMIN')")
     @PostMapping("/{id:\\d+}/charge-status")
-    public String saveChargeStatus(@PathVariable Long id,
+    public Object saveChargeStatus(@PathVariable Long id,
                                   @RequestParam int year,
                                   @RequestParam int month,
                                   @RequestParam(value = "status", required = false) com.vns.healthcare.domain.ChargePayStatus status,
                                   @RequestParam(value = "chargeYear", required = false) Integer chargeYear,
                                   @RequestParam(value = "tab", required = false) String tab,
                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paidOn,
+                                  @RequestParam(required = false) BigDecimal receivedAmount,
                                   @RequestParam(required = false) String remarks,
-                                  RedirectAttributes redirectAttributes) {
+                                  RedirectAttributes redirectAttributes,
+                                  jakarta.servlet.http.HttpServletRequest request) {
+        boolean ajax = "XMLHttpRequest".equalsIgnoreCase(request.getHeader("X-Requested-With"))
+                || (request.getHeader("Accept") != null && request.getHeader("Accept").contains("application/json"));
         try {
             if (status == null) {
                 redirectAttributes.addFlashAttribute("error", "Please select a charge status before saving.");
+                if (ajax) return ResponseEntity.badRequest().body(java.util.Map.of("success", false, "message", "Please select a charge status before saving."));
                 return "redirect:/customers/" + id + "?tab=" + (tab == null || tab.isBlank() ? "charges-tab" : tab);
             }
             if (status == com.vns.healthcare.domain.ChargePayStatus.PAID && paidOn == null) {
                 redirectAttributes.addFlashAttribute("error", "Please select Paid on date before saving a Paid status.");
+                if (ajax) return ResponseEntity.badRequest().body(java.util.Map.of("success", false, "message", "Please select Paid on date before saving a Paid status."));
                 return "redirect:/customers/" + id + "?chargeYear=" + (chargeYear != null ? chargeYear : year) + "&tab=" + (tab == null || tab.isBlank() ? "charges-tab" : tab);
             }
-            chargeStatusService.save(id, year, month, status, paidOn, remarks);
+            chargeStatusService.save(id, year, month, status, paidOn, receivedAmount, remarks);
             redirectAttributes.addFlashAttribute("success", "Charge status saved.");
+            if (ajax) return ResponseEntity.ok(java.util.Map.of("success", true, "message", "Charge status saved."));
         } catch (BusinessException ex) {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());
+            if (ajax) return ResponseEntity.badRequest().body(java.util.Map.of("success", false, "message", ex.getMessage()));
+        } catch (Exception ex) {
+            redirectAttributes.addFlashAttribute("error", "Unable to save charge status. Please try again.");
+            if (ajax) return ResponseEntity.status(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(java.util.Map.of("success", false, "message", "Unable to save charge status. Please try again."));
         }
         Integer redirectYear = chargeYear != null ? chargeYear : year;
         StringBuilder redirect = new StringBuilder("redirect:/customers/").append(id)

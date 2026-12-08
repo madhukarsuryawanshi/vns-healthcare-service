@@ -33,6 +33,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -118,6 +119,28 @@ class CustomerControllerTest {
         assertEquals("customers/form", view);
         assertArrayEquals(new CustomerStatus[]{CustomerStatus.ACTIVE, CustomerStatus.CLOSED},
                 (CustomerStatus[]) model.getAttribute("statuses"));
+    }
+
+    @Test
+    void saveChargeStatus_ajaxReturnsSuccessAndSavesRecord() {
+        org.springframework.mock.web.MockHttpServletRequest request =
+                new org.springframework.mock.web.MockHttpServletRequest();
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        request.addHeader("Accept", "application/json");
+
+        Object response = controller.saveChargeStatus(
+                12L, 2026, 12, com.vns.healthcare.domain.ChargePayStatus.PAID,
+                2026, "charges-tab", LocalDate.of(2026, 12, 8),
+                new BigDecimal("10000.00"), "paid", new RedirectAttributesModelMap(), request);
+
+        verify(chargeStatusService).save(12L, 2026, 12,
+                com.vns.healthcare.domain.ChargePayStatus.PAID,
+                LocalDate.of(2026, 12, 8), new BigDecimal("10000.00"), "paid");
+        ResponseEntity<?> entity = (ResponseEntity<?>) response;
+        assertEquals(200, entity.getStatusCode().value());
+        Map<?, ?> body = (Map<?, ?>) entity.getBody();
+        assertEquals(true, body.get("success"));
+        assertEquals("Charge status saved.", body.get("message"));
     }
 
     @Test

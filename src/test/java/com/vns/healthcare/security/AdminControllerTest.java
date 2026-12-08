@@ -136,8 +136,12 @@ class AdminControllerTest {
         List<Map<String, Object>> groups = (List<Map<String, Object>>) model.getAttribute("monthGroups");
         assertEquals(YearMonth.now(), controller.findTableMonth(empty, YearMonth.now()));
         assertEquals(YearMonth.of(2026, 11), controller.findTableMonth(november, YearMonth.now()));
+        String currentMonthLabel = YearMonth.now().getMonth().name().substring(0, 1)
+                + YearMonth.now().getMonth().name().substring(1).toLowerCase()
+                + "-" + YearMonth.now().getYear();
         assertEquals("November-2026", groups.get(0).get("label"));
-        assertEquals("January-2027", groups.get(1).get("label"));
+        assertEquals(currentMonthLabel, groups.get(1).get("label"));
+        assertEquals("January-2027", groups.get(2).get("label"));
         assertEquals("asc", model.getAttribute("monthSort"));
     }
 

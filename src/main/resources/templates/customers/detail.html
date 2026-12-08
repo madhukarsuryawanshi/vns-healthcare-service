@@ -326,12 +326,32 @@
             </div>
         </div>
         <div style="overflow-x:auto; margin-top:12px;">
-            <table style="width:100%; border-collapse:collapse; min-width:760px;">
+            <table class="charges-paid-status-table" data-pagination-disabled="true" style="width:100%; border-collapse:collapse; min-width:760px;">
+                <style>
+                    .charges-paid-status-table th {
+                        background:#d1d5db;
+                        color:#1f2937;
+                        text-align:center !important;
+                        border:1px solid #9ca3af !important;
+                    }
+                    .charges-paid-status-table input,
+                    .charges-paid-status-table select,
+                    .charges-paid-status-table textarea,
+                    .charges-paid-status-table button {
+                        border-color:#9ca3af;
+                    }
+                    .charges-paid-status-table .sub {
+                        color:#e5e7eb;
+                    }
+                </style>
                 <thead>
                 <tr>
                     <th style="padding:8px 10px; border:1px solid var(--line); text-align:left;">Month</th>
+                    <th style="padding:8px 10px; border:1px solid var(--line); text-align:right;">Total amount</th>
                     <th style="padding:8px 10px; border:1px solid var(--line); text-align:left;">Status</th>
                     <th style="padding:8px 10px; border:1px solid var(--line); text-align:left;">Paid on</th>
+                    <th style="padding:8px 10px; border:1px solid var(--line); text-align:right;">Received amount</th>
+                    <th style="padding:8px 10px; border:1px solid var(--line); text-align:right;">Balance amount</th>
                     <th style="padding:8px 10px; border:1px solid var(--line); text-align:left;">Remark</th>
                     <th style="padding:8px 10px; border:1px solid var(--line); text-align:center; width:110px;">Action</th>
                 </tr>
@@ -339,13 +359,15 @@
                 <tbody>
                 <tr th:each="monthRow : ${chargeStatusMonths}">
                     <td style="padding:8px 10px; border:1px solid var(--line);" th:text="${monthRow.label} + ' ' + ${monthRow.year}">January 2026</td>
+                    <td style="padding:8px 10px; border:1px solid var(--line); text-align:right; font-weight:700;" th:text="${monthRow.totalAmount != null} ? ${#numbers.formatDecimal(monthRow.totalAmount, 1, 'COMMA', 2, 'POINT')} : '0.00'">0.00</td>
                     <td style="padding:8px 10px; border:1px solid var(--line);">
                         <form th:if="${canWriteCustomers and !customer.closed and monthRow.editable}" th:action="@{/customers/{id}/charge-status(id=${customer.id})}" method="post" style="margin:0; display:flex; flex-direction:column; gap:8px;" data-charge-status-form>
+                            <input th:if="${_csrf != null}" type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                             <input type="hidden" name="year" th:value="${chargeStatusYear}"/>
                             <input type="hidden" name="chargeYear" th:value="${chargeStatusYear}"/>
                             <input type="hidden" name="tab" value="charges-tab"/>
                             <input type="hidden" name="month" th:value="${monthRow.monthValue}"/>
-                            <select name="status" style="max-width:180px;" th:disabled="${monthRow.status != null and monthRow.status.name() == 'PAID'}">
+                            <select name="status" style="max-width:180px;" disabled="disabled">
                                 <option th:each="statusItem : ${chargeStatuses}"
                                         th:value="${statusItem}"
                                         th:text="${statusItem.name() == 'UNPAID' ? 'Unpaid' : (statusItem.name() == 'IN_PROGRESS' ? 'In progress' : 'Paid')}"
@@ -353,14 +375,24 @@
                             </select>
                     </td>
                     <td style="padding:8px 10px; border:1px solid var(--line);">
-                            <input type="date" name="paidOn" style="width:100%; max-width:150px;" required="required" data-paid-on-input
+                            <input type="date" name="paidOn" style="width:100%; max-width:150px;" required="required" data-paid-on-input disabled="disabled"
                                    th:value="${monthRow.record != null and monthRow.record.paidOn != null} ? ${#temporals.format(monthRow.record.paidOn, 'yyyy-MM-dd')} : ''"/>
                     </td>
                     <td style="padding:8px 10px; border:1px solid var(--line);">
-                            <textarea name="remarks" rows="2" style="width:100%; min-width:180px; resize:vertical;" th:text="${monthRow.record != null} ? ${monthRow.record.remarks} : ''"></textarea>
+                            <input type="number" name="receivedAmount" min="0" th:max="${monthRow.totalAmount}" step="0.01" required="required" disabled="disabled"
+                                   th:data-monthly-total="${monthRow.totalAmount}" style="width:100%; max-width:150px;"
+                                   th:value="${monthRow.record != null and monthRow.record.receivedAmount != null} ? ${monthRow.record.receivedAmount} : '0.00'" placeholder="0.00"/>
+                    </td>
+                    <td data-balance-cell style="padding:8px 10px; border:1px solid var(--line); text-align:right; font-weight:700;"
+                        th:text="${monthRow.balanceAmount != null} ? ${#numbers.formatDecimal(monthRow.balanceAmount, 1, 'COMMA', 2, 'POINT')} : '0.00'">0.00</td>
+                    <td style="padding:8px 10px; border:1px solid var(--line);">
+                            <textarea name="remarks" rows="2" style="width:100%; min-width:180px; resize:vertical;" disabled="disabled" th:text="${monthRow.record != null} ? ${monthRow.record.remarks} : ''"></textarea>
                     </td>
                     <td style="padding:8px 10px; border:1px solid var(--line); text-align:center;">
-                            <button class="btn secondary small" type="submit" th:disabled="${monthRow.status != null and monthRow.status.name() == 'PAID'}">Save</button>
+                        <div style="display:flex; justify-content:center; gap:6px;">
+                            <button class="btn ghost small" type="button" data-charge-edit>Edit</button>
+                            <button class="btn secondary small" type="submit" disabled="disabled">Save</button>
+                        </div>
                         </form>
                         <span th:unless="${canWriteCustomers and !customer.closed and monthRow.editable}" class="sub">Not available</span>
                     </td>
@@ -528,34 +560,154 @@
                 });
             });
 
+            function updateReceivedAmountBalance(input) {
+                var row = input.closest('tr');
+                var balanceCell = row ? row.querySelector('[data-balance-cell]') : null;
+                if (!balanceCell) return;
+                var receivedAmount = Number(input.value || 0);
+                var monthlyTotal = Number(input.getAttribute('data-monthly-total') || 0);
+                if (!Number.isFinite(receivedAmount) || receivedAmount < 0) receivedAmount = 0;
+                var balance = Math.max(0, monthlyTotal - receivedAmount);
+                balanceCell.textContent = balance.toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                });
+            }
+
+            function bindReceivedAmountBalanceUpdates() {
+                document.querySelectorAll('input[name="receivedAmount"][data-monthly-total]').forEach(function (input) {
+                    if (input.dataset.balanceBound === 'true') return;
+                    input.dataset.balanceBound = 'true';
+                    input.addEventListener('input', function () { updateReceivedAmountBalance(input); });
+                    input.addEventListener('change', function () { updateReceivedAmountBalance(input); });
+                    updateReceivedAmountBalance(input);
+                });
+            }
+            bindReceivedAmountBalanceUpdates();
+
+            document.querySelectorAll('[data-charge-edit]').forEach(function (editButton) {
+                editButton.addEventListener('click', function () {
+                    document.querySelectorAll('form[data-charge-status-form]').forEach(function (otherForm) {
+                        var otherRow = otherForm.closest('tr');
+                        if (!otherRow) return;
+                        otherRow.querySelectorAll('select, input[type="date"], input[name="receivedAmount"], textarea').forEach(function (field) {
+                            field.disabled = true;
+                        });
+                        var otherSave = otherRow.querySelector('button[type="submit"]');
+                        if (otherSave) otherSave.disabled = true;
+                        var otherEdit = otherRow.querySelector('[data-charge-edit]');
+                        if (otherEdit) otherEdit.disabled = false;
+                    });
+
+                    var row = editButton.closest('tr');
+                    if (!row) return;
+                    row.querySelectorAll('select, input[type="date"], input[name="receivedAmount"], textarea').forEach(function (field) {
+                        field.disabled = false;
+                    });
+                    var saveButton = row.querySelector('button[type="submit"]');
+                    if (saveButton) saveButton.disabled = false;
+                    editButton.disabled = true;
+                    var statusSelect = row.querySelector('select[name="status"]');
+                    if (statusSelect) statusSelect.focus();
+                });
+            });
+
             document.addEventListener('submit', function (event) {
                 var form = event.target && event.target.closest ? event.target.closest('form[data-charge-status-form]') : null;
-                if (!form) {
-                    return;
-                }
-                var statusSelect = form.querySelector('select[name="status"]');
-                if (!statusSelect) {
-                    return;
-                }
-                var paidOnInput = form.querySelector('input[name="paidOn"]');
+                if (!form) return;
+                event.preventDefault();
+
+                var row = form.closest('tr');
+                var statusSelect = row ? row.querySelector('select[name="status"]') : form.querySelector('select[name="status"]');
+                var paidOnInput = row ? row.querySelector('input[name="paidOn"]') : form.querySelector('input[name="paidOn"]');
+                var receivedAmountInput = row ? row.querySelector('input[name="receivedAmount"]') : form.querySelector('input[name="receivedAmount"]');
+                var submitButton = form.querySelector('button[type="submit"]');
+                if (!statusSelect) return;
+
                 if (statusSelect.value === 'PAID' && (!paidOnInput || !paidOnInput.value)) {
-                    event.preventDefault();
                     if (paidOnInput) {
                         paidOnInput.focus();
                         paidOnInput.setCustomValidity('Please select the Paid on date before saving.');
                         paidOnInput.reportValidity();
+                        if (window.showVnsFlash) showVnsFlash('Please select the Paid on date before saving.', 'error');
                     }
                     return;
                 }
-                if (paidOnInput) {
-                    paidOnInput.setCustomValidity('');
-                }
-                if (statusSelect.value === 'PAID') {
-                    var submitButton = form.querySelector('button[type="submit"]');
-                    if (submitButton) {
-                        submitButton.disabled = true;
+                if (paidOnInput) paidOnInput.setCustomValidity('');
+                if (receivedAmountInput) {
+                    if (!receivedAmountInput.value) receivedAmountInput.value = '0.00';
+                    var receivedAmount = Number(receivedAmountInput.value);
+                    var monthlyTotal = Number(receivedAmountInput.getAttribute('data-monthly-total') || 0);
+                    if (!Number.isFinite(receivedAmount) || receivedAmount < 0) {
+                        receivedAmountInput.focus();
+                        receivedAmountInput.setCustomValidity('Please enter a valid Received amount (0 or more).');
+                        receivedAmountInput.reportValidity();
+                        if (window.showVnsFlash) showVnsFlash('Please enter a valid Received amount.', 'error');
+                        return;
                     }
+                    if (receivedAmount > monthlyTotal) {
+                        receivedAmountInput.focus();
+                        var message = 'Received amount cannot be greater than monthly total amount ' + monthlyTotal.toFixed(2) + '.';
+                        receivedAmountInput.setCustomValidity(message);
+                        receivedAmountInput.reportValidity();
+                        if (window.showVnsFlash) showVnsFlash(message, 'error');
+                        return;
+                    }
+                    receivedAmountInput.setCustomValidity('');
                 }
+                if (submitButton) submitButton.disabled = true;
+
+                var headers = {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                };
+                var csrfInput = form.querySelector('input[name="_csrf"]');
+                var csrfHeader = document.querySelector('meta[name="_csrf_header"]');
+                if (csrfInput && csrfHeader) {
+                    headers[csrfHeader.getAttribute('content')] = csrfInput.value;
+                }
+
+                var formData = new FormData(form);
+                if (statusSelect) formData.set('status', statusSelect.value);
+                if (paidOnInput) formData.set('paidOn', paidOnInput.value || '');
+                if (receivedAmountInput) formData.set('receivedAmount', receivedAmountInput.value || '0.00');
+                var remarksInput = row ? row.querySelector('textarea[name="remarks"]') : null;
+                if (remarksInput) formData.set('remarks', remarksInput.value || '');
+                ['year', 'chargeYear', 'tab', 'month'].forEach(function (name) {
+                    var hidden = row ? row.querySelector('input[name="' + name + '"]') : null;
+                    if (hidden) formData.set(name, hidden.value || '');
+                });
+
+                fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: headers
+                })
+                    .then(function (response) {
+                        return response.text().then(function (text) {
+                            var data = null;
+                            if (text) {
+                                try { data = JSON.parse(text); } catch (e) { data = null; }
+                            }
+                            if (!response.ok) {
+                                throw new Error((data && data.message) || ('Unable to save charge status (' + response.status + ').'));
+                            }
+                            if (!data) {
+                                throw new Error('Server returned an invalid save response.');
+                            }
+                            return data;
+                        });
+                    })
+                    .then(function (data) {
+                        if (receivedAmountInput) updateReceivedAmountBalance(receivedAmountInput);
+                        var successMessage = data.message || 'Charge status saved.';
+                        window.alert(successMessage);
+                        if (submitButton) submitButton.disabled = false;
+                    })
+                    .catch(function (error) {
+                        if (window.showVnsFlash) showVnsFlash(error.message || 'Unable to save charge status', 'error');
+                        if (submitButton) submitButton.disabled = false;
+                    });
             });
 
             function bindDutyMonthForm() {
