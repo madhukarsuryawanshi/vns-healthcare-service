@@ -37,7 +37,8 @@ public class CustomerVendorMigration implements ApplicationRunner {
 
             jdbcTemplate.execute("ALTER TABLE customers ADD COLUMN IF NOT EXISTS customer_type VARCHAR(20) DEFAULT 'INDIVIDUAL'");
             jdbcTemplate.execute("UPDATE customers SET customer_type = 'INDIVIDUAL' WHERE customer_type IS NULL");
-            jdbcTemplate.execute("ALTER TABLE customers ALTER COLUMN customer_type SET DEFAULT 'INDIVIDUAL', ALTER COLUMN customer_type SET NOT NULL");
+            jdbcTemplate.execute("ALTER TABLE customers ALTER COLUMN customer_type SET DEFAULT 'INDIVIDUAL'");
+            jdbcTemplate.execute("ALTER TABLE customers ALTER COLUMN customer_type SET NOT NULL");
 
             jdbcTemplate.execute("ALTER TABLE customers ADD COLUMN IF NOT EXISTS vendor_id BIGINT");
             jdbcTemplate.execute("DO $$ BEGIN "

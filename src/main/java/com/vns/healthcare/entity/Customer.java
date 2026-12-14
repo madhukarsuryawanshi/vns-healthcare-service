@@ -82,7 +82,7 @@ public class Customer extends AuditableEntity {
     @JoinColumn(name = "assigned_employee_id")
     private Employee assignedEmployee;
 
-    @Column(name = "customer_type", length = 20, nullable = false)
+    @Column(name = "customer_type", length = 20)
     private String customerType = "INDIVIDUAL";
 
     @ManyToOne(fetch = FetchType.LAZY)
