@@ -82,6 +82,13 @@ public class Customer extends AuditableEntity {
     @JoinColumn(name = "assigned_employee_id")
     private Employee assignedEmployee;
 
+    @Column(name = "customer_type", length = 20, nullable = false)
+    private String customerType = "INDIVIDUAL";
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vendor_id")
+    private Vendor vendor;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private CustomerStatus status = CustomerStatus.NEW;
@@ -227,6 +234,22 @@ public class Customer extends AuditableEntity {
 
     public void setAssignedEmployee(Employee assignedEmployee) {
         this.assignedEmployee = assignedEmployee;
+    }
+
+    public String getCustomerType() {
+        return customerType;
+    }
+
+    public void setCustomerType(String customerType) {
+        this.customerType = customerType;
+    }
+
+    public Vendor getVendor() {
+        return vendor;
+    }
+
+    public void setVendor(Vendor vendor) {
+        this.vendor = vendor;
     }
 
     public CustomerStatus getStatus() {

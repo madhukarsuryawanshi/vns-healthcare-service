@@ -53,6 +53,10 @@ public class CustomerForm {
 
     private Long employeeId;
 
+    private String customerType = "INDIVIDUAL";
+
+    private Long vendorId;
+
     private String status;
 
     @Email(message = "Enter a valid email")
@@ -145,6 +149,22 @@ public class CustomerForm {
 
     public void setEmployeeId(Long employeeId) {
         this.employeeId = employeeId;
+    }
+
+    public String getCustomerType() {
+        return customerType;
+    }
+
+    public void setCustomerType(String customerType) {
+        this.customerType = customerType;
+    }
+
+    public Long getVendorId() {
+        return vendorId;
+    }
+
+    public void setVendorId(Long vendorId) {
+        this.vendorId = vendorId;
     }
 
     public String getStatus() {

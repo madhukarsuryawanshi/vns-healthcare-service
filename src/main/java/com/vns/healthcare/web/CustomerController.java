@@ -75,6 +75,7 @@ public class CustomerController {
     private final AppSequenceRepository appSequenceRepository;
     private final CustomerChargeStatusService chargeStatusService;
     private final com.vns.healthcare.security.UserActivityService userActivityService;
+    private final com.vns.healthcare.repository.VendorRepository vendorRepository;
     private final Map<String, SuggestionCacheEntry> suggestionCache = new ConcurrentHashMap<String, SuggestionCacheEntry>();
 
     public CustomerController(CustomerService customerService,
@@ -87,7 +88,8 @@ public class CustomerController {
                               CustomerInvoiceRepository customerInvoiceRepository,
                               AppSequenceRepository appSequenceRepository,
                               CustomerChargeStatusService chargeStatusService,
-                              com.vns.healthcare.security.UserActivityService userActivityService) {
+                              com.vns.healthcare.security.UserActivityService userActivityService,
+                              com.vns.healthcare.repository.VendorRepository vendorRepository) {
         this.customerService = customerService;
         this.employeeService = employeeService;
         this.dutyService = dutyService;
@@ -99,6 +101,7 @@ public class CustomerController {
         this.appSequenceRepository = appSequenceRepository;
         this.chargeStatusService = chargeStatusService;
         this.userActivityService = userActivityService;
+        this.vendorRepository = vendorRepository;
     }
 
     @GetMapping("/suggestions")
@@ -387,6 +390,7 @@ public class CustomerController {
         model.addAttribute("form", new CustomerForm());
         model.addAttribute("mode", "create");
         model.addAttribute("staff", employeeService.activeCareStaffAvailable(null));
+        model.addAttribute("vendors", vendorRepository.findAll());
         model.addAttribute("statuses", CustomerStatus.values());
         return "customers/form";
     }
@@ -456,6 +460,12 @@ public class CustomerController {
         model.addAttribute("page", "customers");
         model.addAttribute("today", LocalDate.now());
         model.addAttribute("customer", customer);
+        String customerTypeLabel = "Individual";
+        if ("VENDOR".equals(customer.getCustomerType()) && customer.getVendor() != null
+                && customer.getVendor().getVendorName() != null) {
+            customerTypeLabel = customer.getVendor().getVendorName();
+        }
+        model.addAttribute("customerTypeLabel", customerTypeLabel);
         model.addAttribute("staff", employeeService.activeCareStaffAvailable(customer.getId()));
         model.addAttribute("month", yearMonth.toString());
         model.addAttribute("monthLabel", yearMonth);
@@ -749,6 +759,7 @@ public class CustomerController {
         model.addAttribute("customerId", id);
         model.addAttribute("custCode", customer.getCustCode());
         model.addAttribute("staff", employeeService.activeCareStaff());
+        model.addAttribute("vendors", vendorRepository.findAll());
         model.addAttribute("statuses", editableStatuses());
         return "customers/form";
     }
@@ -970,6 +981,8 @@ public class CustomerController {
         form.setCharges(customer.getCharges());
         form.setAdvancePayment(customer.getAdvancePayment());
         form.setEmployeeId(customer.getAssignedEmployee() == null ? null : customer.getAssignedEmployee().getId());
+        form.setCustomerType(customer.getCustomerType() == null ? "INDIVIDUAL" : customer.getCustomerType());
+        form.setVendorId(customer.getVendor() == null ? null : customer.getVendor().getId());
         form.setStatus(customer.getStatus().name());
         form.setEmail(customer.getEmail());
         return form;

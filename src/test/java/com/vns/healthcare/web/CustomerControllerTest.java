@@ -3,6 +3,7 @@ package com.vns.healthcare.web;
 import com.vns.healthcare.domain.CustomerStatus;
 import com.vns.healthcare.entity.Customer;
 import com.vns.healthcare.entity.CustomerInvoice;
+import com.vns.healthcare.entity.Vendor;
 import com.vns.healthcare.repository.AppSequenceRepository;
 import com.vns.healthcare.repository.BusinessBankAccountRepository;
 import com.vns.healthcare.repository.CustomerInvoiceRepository;
@@ -60,6 +61,8 @@ class CustomerControllerTest {
     @Mock
     private UserActivityService userActivityService;
     @Mock
+    private com.vns.healthcare.repository.VendorRepository vendorRepository;
+    @Mock
     private com.vns.healthcare.service.AttendanceService attendanceService;
 
     private CustomerController controller;
@@ -77,7 +80,58 @@ class CustomerControllerTest {
                 customerInvoiceRepository,
                 appSequenceRepository,
                 chargeStatusService,
-                userActivityService);
+                userActivityService,
+                vendorRepository);
+    }
+
+    @Test
+    void editForm_restoresVendorSelection() {
+        Vendor vendor = new Vendor();
+        vendor.setId(20L);
+        vendor.setVendorName("ABC Vendor");
+
+        Customer customer = new Customer();
+        customer.setId(12L);
+        customer.setCustCode("CUS-1001");
+        customer.setPatientName("Anita");
+        customer.setServiceType(com.vns.healthcare.domain.ServiceType.HOURS_24);
+        customer.setStatus(CustomerStatus.ACTIVE);
+        customer.setCustomerType("VENDOR");
+        customer.setVendor(vendor);
+
+        when(customerService.get(12L)).thenReturn(customer);
+        when(employeeService.activeCareStaff()).thenReturn(Collections.emptyList());
+        when(vendorRepository.findAll()).thenReturn(java.util.List.of(vendor));
+
+        ExtendedModelMap model = new ExtendedModelMap();
+        String view = controller.editForm(12L, model, new RedirectAttributesModelMap());
+
+        assertEquals("customers/form", view);
+        CustomerForm form = (CustomerForm) model.getAttribute("form");
+        assertEquals("VENDOR", form.getCustomerType());
+        assertEquals(20L, form.getVendorId());
+        assertEquals(java.util.List.of(vendor), model.getAttribute("vendors"));
+    }
+
+    @Test
+    void detail_setsIndividualCustomerTypeLabel() {
+        Customer customer = new Customer();
+        customer.setId(12L);
+        customer.setCustCode("CUS-1001");
+        customer.setPatientName("Anita");
+        customer.setCustomerType("INDIVIDUAL");
+        customer.setServiceType(com.vns.healthcare.domain.ServiceType.HOURS_24);
+        customer.setAssignedEmployee(null);
+
+        when(customerService.get(12L)).thenReturn(customer);
+        when(dutyService.resolveCurrentAssignedEmployee(customer)).thenReturn(null);
+        when(dutyService.list(any(Long.class), any(LocalDate.class), any(LocalDate.class))).thenReturn(Collections.emptyList());
+        when(dutyService.daysInRange(any(LocalDate.class), any(LocalDate.class))).thenReturn(Collections.emptyList());
+
+        ExtendedModelMap model = new ExtendedModelMap();
+        controller.detail(12L, null, null, model);
+
+        assertEquals("Individual", model.getAttribute("customerTypeLabel"));
     }
 
     @Test

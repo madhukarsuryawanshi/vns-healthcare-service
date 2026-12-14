@@ -5,6 +5,7 @@ import com.vns.healthcare.entity.Customer;
 import com.vns.healthcare.entity.Employee;
 import com.vns.healthcare.repository.CustomerDocumentRepository;
 import com.vns.healthcare.repository.CustomerRepository;
+import com.vns.healthcare.repository.VendorRepository;
 import com.vns.healthcare.web.CustomerForm;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +38,9 @@ class CustomerServiceTest {
 
     @Mock
     private FileStorageService fileStorageService;
+
+    @Mock
+    private VendorRepository vendorRepository;
 
     @InjectMocks
     private CustomerService customerService;
@@ -81,6 +85,34 @@ class CustomerServiceTest {
 
         assertEquals(LocalDate.of(2026, 11, 26), saved.getServiceStartDate());
         assertEquals(new BigDecimal("1000.00"), saved.getCharges());
+    }
+
+    @Test
+    void create_persistsVendorCustomerTypeAndVendorRelation() {
+        com.vns.healthcare.entity.Vendor vendor = new com.vns.healthcare.entity.Vendor();
+        vendor.setId(20L);
+        vendor.setVendorName("ABC Vendor");
+
+        CustomerForm form = new CustomerForm();
+        form.setPatientName("Vendor Patient");
+        form.setMobileNo("9876543210");
+        form.setAddress("Pune");
+        form.setAge(40);
+        form.setServiceStartDate(LocalDate.of(2026, 12, 14));
+        form.setServiceType("HOURS_24");
+        form.setCharges(new BigDecimal("1000.00"));
+        form.setAdvancePayment(BigDecimal.ZERO);
+        form.setCustomerType("VENDOR");
+        form.setVendorId(20L);
+
+        when(codeGeneratorService.nextCustomerCode()).thenReturn("CUS-1003");
+        when(vendorRepository.findById(20L)).thenReturn(java.util.Optional.of(vendor));
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Customer saved = customerService.create(form);
+
+        assertEquals("VENDOR", saved.getCustomerType());
+        assertEquals("ABC Vendor", saved.getVendor().getVendorName());
     }
 
     @Test

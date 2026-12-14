@@ -49,6 +49,8 @@
                 <dd th:text="${customer.age}">70</dd>
                 <dt>Service</dt>
                 <dd th:text="${customer.serviceType == T(com.vns.healthcare.domain.ServiceType).HOURS_24} ? '24 hours' : '12 hours'">24 hours</dd>
+                <dt>Customer type</dt>
+                <dd th:text="${customerTypeLabel != null} ? ${customerTypeLabel} : 'Individual'">Individual</dd>
                 <dt>Per day charges</dt>
                 <dd th:text="${customer.charges != null} ? ${#numbers.formatDecimal(customer.charges, 1, 'COMMA', 2, 'POINT')} : '—'">1,000.00</dd>
                 <dt>Advance balance</dt>

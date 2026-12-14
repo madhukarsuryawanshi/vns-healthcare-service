@@ -9,6 +9,7 @@
         </div>
         <div class="actions">
             <a class="btn ghost" th:if="${canReadCustomers}" th:href="@{/customers/attendance}">Attendance</a>
+            <a class="btn ghost" th:if="${canReadCustomers or canWriteCustomers}" th:href="@{/vendors}">Show Vendor</a>
             <a class="btn" th:if="${canWriteCustomers}" th:href="@{/customers/new}">Add customer</a>
         </div>
     </div>
@@ -21,6 +22,7 @@
             padding: 0 2px;
         }
     </style>
+
     <form id="customer-search-form" class="search" method="get" th:action="@{/customers}">
         <input type="hidden" name="page" value="0"/>
         <input id="customer-search-input" type="search" name="q" th:value="${q}" placeholder="Name / Mobile / Patient / Cust ID / Employee" autocomplete="off"/>
@@ -34,6 +36,7 @@
     </form>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+
             const input = document.getElementById('customer-search-input');
             const status = document.getElementById('customer-search-status');
             if (!input) return;
