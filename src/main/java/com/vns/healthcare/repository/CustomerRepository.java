@@ -22,6 +22,9 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     List<Customer> findByAssignedEmployeeId(Long employeeId);
 
+    @EntityGraph(attributePaths = {"assignedEmployee", "vendor"})
+    List<Customer> findByVendorId(Long vendorId);
+
     @Query("SELECT DISTINCT c.assignedEmployee.id FROM Customer c WHERE c.assignedEmployee IS NOT NULL")
     List<Long> findAssignedEmployeeIds();
 

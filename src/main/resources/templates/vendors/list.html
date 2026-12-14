@@ -39,7 +39,7 @@
             </thead>
             <tbody>
             <tr th:each="vendor : ${vendors}">
-                <td th:text="${vendor.vendorName}">Vendor</td>
+                <td><a th:href="@{/vendors/{id}(id=${vendor.id})}" th:text="${vendor.vendorName}" style="font-weight:700; text-decoration:none; color:inherit;">Vendor</a></td>
                 <td th:text="${vendor.emailId != null} ? ${vendor.emailId} : '—'">Email</td>
                 <td th:text="${vendor.address != null} ? ${vendor.address} : '—'">Address</td>
                 <td th:text="${vendor.mobileNo != null} ? ${vendor.mobileNo} : '—'">Mobile</td>

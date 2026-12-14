@@ -2,6 +2,8 @@ package com.vns.healthcare.web;
 
 import com.vns.healthcare.entity.Vendor;
 import com.vns.healthcare.repository.VendorRepository;
+import com.vns.healthcare.repository.CustomerRepository;
+import com.vns.healthcare.service.CustomerDutyService;
 import com.vns.healthcare.service.VendorService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -26,10 +28,17 @@ public class VendorController {
 
     private final VendorService vendorService;
     private final VendorRepository vendorRepository;
+    private final CustomerRepository customerRepository;
+    private final CustomerDutyService customerDutyService;
 
-    public VendorController(VendorService vendorService, VendorRepository vendorRepository) {
+    public VendorController(VendorService vendorService,
+                            VendorRepository vendorRepository,
+                            CustomerRepository customerRepository,
+                            CustomerDutyService customerDutyService) {
         this.vendorService = vendorService;
         this.vendorRepository = vendorRepository;
+        this.customerRepository = customerRepository;
+        this.customerDutyService = customerDutyService;
     }
 
     @PreAuthorize("hasAuthority('customers:read') or hasAuthority('customers:write') or hasRole('ADMIN')")
@@ -72,6 +81,60 @@ public class VendorController {
             redirectAttributes.addFlashAttribute("error", ex.getMessage());
             return "redirect:/vendors/new";
         }
+    }
+
+    @PreAuthorize("hasAuthority('customers:read') or hasAuthority('customers:write') or hasRole('ADMIN')")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @GetMapping("/{id}")
+    public String profile(@PathVariable Long id,
+                          @RequestParam(value = "month", required = false) String month,
+                          Model model) {
+        Vendor vendor = vendorRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Vendor not found"));
+        java.time.YearMonth invoiceMonth = month == null || month.isBlank()
+                ? java.time.YearMonth.now()
+                : java.time.YearMonth.parse(month);
+        java.time.LocalDate from = invoiceMonth.atDay(1);
+        java.time.LocalDate to = invoiceMonth.atEndOfMonth();
+
+        java.util.List<com.vns.healthcare.entity.Customer> patients = customerRepository.findByVendorId(id);
+        java.math.BigDecimal grandTotal = java.math.BigDecimal.ZERO;
+        java.util.List<Map<String, Object>> invoiceRows = new java.util.ArrayList<>();
+        for (com.vns.healthcare.entity.Customer patient : patients) {
+            if (patient == null || patient.isClosed()) continue;
+            java.util.List<com.vns.healthcare.entity.CustomerDuty> duties = customerDutyService.list(patient.getId(), from, to);
+            int billableDays = 0;
+            for (com.vns.healthcare.entity.CustomerDuty duty : duties) {
+                if (!duty.isHold() && duty.getEmployee() != null) billableDays++;
+            }
+            java.math.BigDecimal rate = patient.getCharges() == null ? java.math.BigDecimal.ZERO : patient.getCharges();
+            java.math.BigDecimal amount = rate.multiply(java.math.BigDecimal.valueOf(billableDays)).setScale(2, java.math.RoundingMode.HALF_UP);
+            grandTotal = grandTotal.add(amount);
+            Map<String, Object> row = new java.util.LinkedHashMap<String, Object>();
+            row.put("patientName", patient.getPatientName());
+            String employeeLabel = "Unassigned";
+            if (patient.getAssignedEmployee() != null) {
+                String empCode = patient.getAssignedEmployee().getEmpCode();
+                String fullName = patient.getAssignedEmployee().getFullName();
+                if (empCode != null && fullName != null) employeeLabel = empCode + " · " + fullName;
+                else if (fullName != null) employeeLabel = fullName;
+                else if (empCode != null) employeeLabel = empCode;
+            }
+            row.put("employeeLabel", employeeLabel);
+            row.put("days", billableDays);
+            row.put("rate", rate);
+            row.put("amount", amount);
+            invoiceRows.add(row);
+        }
+
+        model.addAttribute("page", "customers");
+        model.addAttribute("vendor", vendor);
+        model.addAttribute("invoiceMonth", invoiceMonth);
+        model.addAttribute("previousMonth", invoiceMonth.minusMonths(1));
+        model.addAttribute("nextMonth", invoiceMonth.plusMonths(1));
+        model.addAttribute("invoiceRows", invoiceRows);
+        model.addAttribute("grandTotal", grandTotal);
+        return "vendors/profile";
     }
 
     @PreAuthorize("hasAuthority('customers:write') or hasRole('ADMIN')")
