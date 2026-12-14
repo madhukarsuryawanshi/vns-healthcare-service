@@ -227,6 +227,19 @@ public class CustomerDutyService {
         customer.setAssignedEmployee(employee);
     }
 
+    @Transactional
+    public void clearAfterCloseDate(Customer customer, LocalDate closeDate) {
+        if (customer == null || customer.getId() == null || closeDate == null) {
+            return;
+        }
+        LocalDate start = closeDate.plusDays(1);
+        LocalDate end = LocalDate.now();
+        if (end.isBefore(start)) {
+            return;
+        }
+        dutyRepository.deleteForCustomerInRange(customer.getId(), start, end);
+    }
+
     @Transactional(readOnly = true)
     public Employee resolveCurrentAssignedEmployee(Customer customer) {
         if (customer == null || customer.getId() == null) {

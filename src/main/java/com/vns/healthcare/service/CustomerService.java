@@ -284,6 +284,7 @@ public class CustomerService {
         customer.setAssignedEmployee(null);
         customer.setStatus(CustomerStatus.CLOSED);
         Customer saved = customerRepository.save(customer);
+        dutyService.clearAfterCloseDate(saved, closeDate);
         refreshCustomerCachesSafely();
         log.info("Service closed for customer id [{}] and employee assignment released with billed amount [{}]", id, saved.getBilledAmount());
         return saved;

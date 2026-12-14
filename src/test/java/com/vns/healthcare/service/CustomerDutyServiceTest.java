@@ -108,6 +108,17 @@ class CustomerDutyServiceTest {
     }
 
     @Test
+    void clearAfterCloseDate_deletesOnlyDutiesAfterCloseDate() {
+        Customer customer = customer(10L, "CUS-1001", "Sarla Malhotra");
+        LocalDate closeDate = LocalDate.of(2026, 11, 27);
+
+        customerDutyService.clearAfterCloseDate(customer, closeDate);
+
+        verify(dutyRepository).deleteForCustomerInRange(
+                10L, closeDate.plusDays(1), LocalDate.now());
+    }
+
+    @Test
     void daysInRange_returnsEveryDayInMonthForDerivedAttendance() {
         List<LocalDate> days = customerDutyService.daysInRange(
                 LocalDate.of(2028, 2, 1), LocalDate.of(2028, 2, 29));
