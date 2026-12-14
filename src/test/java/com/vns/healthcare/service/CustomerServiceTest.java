@@ -122,6 +122,8 @@ class CustomerServiceTest {
         assertEquals(LocalDate.of(2026, 11, 27), closed.getServiceClosedDate());
         assertNull(closed.getAssignedEmployee());
         assertEquals(BigDecimal.valueOf(3000.00), closed.getBilledAmount());
+        org.mockito.Mockito.verify(dutyServiceMock)
+                .clearAfterCloseDate(customer, LocalDate.of(2026, 11, 27));
     }
 
     @Test

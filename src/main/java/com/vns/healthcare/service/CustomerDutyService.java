@@ -198,6 +198,48 @@ public class CustomerDutyService {
         return total;
     }
 
+    @Transactional
+    public void syncEmployeeAssignment(Customer customer, Employee employee) {
+        if (customer == null || customer.getId() == null || customer.isClosed()) {
+            return;
+        }
+        LocalDate start = customer.getServiceStartDate() != null
+                ? customer.getServiceStartDate()
+                : LocalDate.now();
+        LocalDate end = customer.getServiceClosedDate() != null
+                ? customer.getServiceClosedDate()
+                : LocalDate.now();
+        if (end.isBefore(start)) {
+            end = start;
+        }
+
+        LocalDate day = start;
+        while (!day.isAfter(end)) {
+            Optional<CustomerDuty> existing = dutyRepository.findByCustomerIdAndDutyDate(customer.getId(), day);
+            CustomerDuty duty = existing.orElseGet(CustomerDuty::new);
+            duty.setCustomer(customer);
+            duty.setDutyDate(day);
+            duty.setHold(employee == null);
+            duty.setEmployee(employee);
+            dutyRepository.save(duty);
+            day = day.plusDays(1);
+        }
+        customer.setAssignedEmployee(employee);
+    }
+
+    @Transactional
+    public void clearAfterCloseDate(Customer customer, LocalDate closeDate) {
+        if (customer == null || customer.getId() == null || closeDate == null) {
+            return;
+        }
+        LocalDate start = closeDate.plusDays(1);
+        LocalDate end = LocalDate.now();
+        if (end.isBefore(start)) {
+            return;
+        }
+        dutyRepository.deleteForCustomerInRange(customer.getId(), start, end);
+    }
+
     @Transactional(readOnly = true)
     public Employee resolveCurrentAssignedEmployee(Customer customer) {
         if (customer == null || customer.getId() == null) {

@@ -311,7 +311,12 @@ public class CustomerController {
         LocalDate monthEnd = monthStart.withDayOfMonth(monthStart.lengthOfMonth());
 
         Page<Customer> customerPage = customerService.listPage(PageRequest.of(0, 1000, Sort.by(Sort.Direction.ASC, "custCode")));
-        List<Customer> customers = new ArrayList<Customer>(customerPage.getContent());
+        List<Customer> customers = new ArrayList<Customer>();
+        for (Customer customer : customerPage.getContent()) {
+            if (customer != null && !customer.isClosed()) {
+                customers.add(customer);
+            }
+        }
         customers.sort(comparatorForCustomer("custCode"));
 
         Map<String, CustomerDuty> dutiesByKey = dutyService.indexInRange(monthStart, monthEnd);
@@ -782,6 +787,8 @@ public class CustomerController {
         log.info("Assigning employee [{}] to customer [{}]", employeeId, id);
         try {
             customerService.assignEmployee(id, employeeId);
+            Customer customer = customerService.get(id);
+            dutyService.syncEmployeeAssignment(customer, customer.getAssignedEmployee());
             redirectAttributes.addFlashAttribute("success", "Staff assignment updated.");
         } catch (BusinessException ex) {
             log.error("Failed to assign employee [{}] to customer [{}]", employeeId, id, ex);

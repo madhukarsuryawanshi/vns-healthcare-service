@@ -150,8 +150,14 @@ class CustomerControllerTest {
         customer.setCustCode("CUS-1001");
         customer.setPatientName("Anita");
 
+        Customer closedCustomer = new Customer();
+        closedCustomer.setId(13L);
+        closedCustomer.setCustCode("CUS-1002");
+        closedCustomer.setPatientName("Closed Patient");
+        closedCustomer.setStatus(com.vns.healthcare.domain.CustomerStatus.CLOSED);
+
         org.springframework.data.domain.Page<Customer> page =
-                new org.springframework.data.domain.PageImpl<Customer>(java.util.Collections.singletonList(customer));
+                new org.springframework.data.domain.PageImpl<Customer>(java.util.Arrays.asList(customer, closedCustomer));
         when(customerService.listPage(any(org.springframework.data.domain.Pageable.class))).thenReturn(page);
         when(dutyService.indexInRange(LocalDate.of(2028, 2, 1), LocalDate.of(2028, 2, 29)))
                 .thenReturn(java.util.Collections.emptyMap());
@@ -175,6 +181,7 @@ class CustomerControllerTest {
         assertEquals(java.util.Collections.emptyMap(), model.getAttribute("dutiesByKey"));
         assertEquals(0, model.getAttribute("presentCount"));
         assertEquals(0, model.getAttribute("holdCount"));
+        assertEquals(java.util.List.of(customer), model.getAttribute("customers"));
     }
 
     @Test
