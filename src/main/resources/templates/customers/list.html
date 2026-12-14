@@ -225,8 +225,10 @@
                 <td th:text="${c.serviceStartDate != null} ? ${#temporals.format(c.serviceStartDate, 'dd MMM yyyy')} : '—'">01 Jan 2026</td>
                 <td th:text="${c.charges != null} ? ${#numbers.formatDecimal(c.charges, 1, 'COMMA', 2, 'POINT')} : '—'">25,000.00</td>
                 <td>
-                    <span th:if="${c.assignedEmployee != null}" th:text="${c.assignedEmployee != null ? (c.assignedEmployee.empCode + ' · ' + c.assignedEmployee.fullName) : 'Unassigned'}">EMP</span>
-                    <span class="badge muted" th:if="${c.assignedEmployee == null}">Unassigned</span>
+                    <th:block th:with="currentStaff=${currentAssignedEmployees.get(c.id)}">
+                        <span th:if="${currentStaff != null}" th:text="${currentStaff.empCode + ' · ' + currentStaff.fullName}">EMP</span>
+                        <span class="badge muted" th:if="${currentStaff == null}">Unassigned</span>
+                    </th:block>
                 </td>
                 <td><span class="badge" th:classappend="${c.closed} ? ' muted'" th:text="${c.status}">NEW</span></td>
                 <td th:text="${c.closed and c.billedAmount != null} ? ${#numbers.formatDecimal(c.billedAmount, 1, 'COMMA', 2, 'POINT')} : '—'">—</td>

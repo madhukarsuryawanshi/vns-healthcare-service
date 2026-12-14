@@ -119,6 +119,34 @@ class CustomerDutyServiceTest {
     }
 
     @Test
+    void releaseEmployeeAssignment_removesOnlyFutureDutiesAndPreservesCurrentAndPastRows() {
+        Customer customer = customer(10L, "CUS-1001", "Sarla Malhotra");
+        LocalDate today = LocalDate.now();
+
+        customerDutyService.releaseEmployeeAssignment(customer);
+
+        verify(dutyRepository).deleteForCustomerInRange(
+                10L, today.plusDays(1), today.withDayOfMonth(today.lengthOfMonth()));
+        assertEquals(null, customer.getAssignedEmployee());
+    }
+
+    @Test
+    void syncEmployeeAssignment_createsDutyRowsForNewlyCreatedPatient() {
+        Customer customer = customer(10L, "CUS-1001", "Sarla Malhotra");
+        customer.setServiceStartDate(LocalDate.now());
+        Employee employee = employee(20L, "EMP-1007", "Madhukar");
+
+        customerDutyService.syncEmployeeAssignment(customer, employee);
+
+        verify(dutyRepository).save(argThat(duty ->
+                duty.getCustomer().getId().equals(10L)
+                        && duty.getDutyDate().equals(LocalDate.now())
+                        && duty.getEmployee().getId().equals(20L)
+                        && !duty.isHold()));
+        assertEquals(employee, customer.getAssignedEmployee());
+    }
+
+    @Test
     void daysInRange_returnsEveryDayInMonthForDerivedAttendance() {
         List<LocalDate> days = customerDutyService.daysInRange(
                 LocalDate.of(2028, 2, 1), LocalDate.of(2028, 2, 29));
