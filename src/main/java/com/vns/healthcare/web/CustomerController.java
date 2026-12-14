@@ -782,6 +782,8 @@ public class CustomerController {
         log.info("Assigning employee [{}] to customer [{}]", employeeId, id);
         try {
             customerService.assignEmployee(id, employeeId);
+            Customer customer = customerService.get(id);
+            dutyService.syncEmployeeAssignment(customer, customer.getAssignedEmployee());
             redirectAttributes.addFlashAttribute("success", "Staff assignment updated.");
         } catch (BusinessException ex) {
             log.error("Failed to assign employee [{}] to customer [{}]", employeeId, id, ex);
