@@ -165,9 +165,14 @@ public class CustomerController {
             customerPage = customerService.listPage(pageable);
         }
 
+        java.util.Map<Long, com.vns.healthcare.entity.Employee> currentAssignedEmployees = new java.util.LinkedHashMap<Long, com.vns.healthcare.entity.Employee>();
         for (Customer customer : customerPage.getContent()) {
             if (!customer.isClosed()) {
                 dutyService.continueFromLatestRow(customer);
+            }
+            com.vns.healthcare.entity.Employee currentStaff = dutyService.resolveCurrentAssignedEmployee(customer);
+            if (currentStaff != null) {
+                currentAssignedEmployees.put(customer.getId(), currentStaff);
             }
         }
 
@@ -188,6 +193,7 @@ public class CustomerController {
 
         model.addAttribute("page", "customers");
         model.addAttribute("customers", customerPage.getContent());
+        model.addAttribute("currentAssignedEmployees", currentAssignedEmployees);
         model.addAttribute("pagination", customerPage);
         model.addAttribute("filteredRecordCount", customerPage.getTotalElements());
         model.addAttribute("filterSummary", buildFilterSummary(query, status));
@@ -402,6 +408,7 @@ public class CustomerController {
         }
         try {
             Customer saved = customerService.create(form, documents);
+            dutyService.syncEmployeeAssignment(saved, saved.getAssignedEmployee());
             userActivityService.logCurrentUser("CREATE", "CUSTOMER", saved.getId(),
                     "Created customer " + saved.getCustCode() + " - " + saved.getPatientName());
             log.info("Created customer [{}] with code [{}]", form.getPatientName(), saved.getCustCode());
@@ -788,7 +795,11 @@ public class CustomerController {
         try {
             customerService.assignEmployee(id, employeeId);
             Customer customer = customerService.get(id);
-            dutyService.syncEmployeeAssignment(customer, customer.getAssignedEmployee());
+            if (employeeId == null) {
+                dutyService.releaseEmployeeAssignment(customer);
+            } else {
+                dutyService.syncEmployeeAssignment(customer, customer.getAssignedEmployee());
+            }
             redirectAttributes.addFlashAttribute("success", "Staff assignment updated.");
         } catch (BusinessException ex) {
             log.error("Failed to assign employee [{}] to customer [{}]", employeeId, id, ex);

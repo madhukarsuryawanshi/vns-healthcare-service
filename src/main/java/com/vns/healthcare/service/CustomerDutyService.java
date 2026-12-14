@@ -228,6 +228,18 @@ public class CustomerDutyService {
     }
 
     @Transactional
+    public void releaseEmployeeAssignment(Customer customer) {
+        if (customer == null || customer.getId() == null) {
+            return;
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDate monthEnd = today.withDayOfMonth(today.lengthOfMonth());
+        dutyRepository.deleteForCustomerInRange(customer.getId(), today.plusDays(1), monthEnd);
+        customer.setAssignedEmployee(null);
+    }
+
+    @Transactional
     public void clearAfterCloseDate(Customer customer, LocalDate closeDate) {
         if (customer == null || customer.getId() == null || closeDate == null) {
             return;
