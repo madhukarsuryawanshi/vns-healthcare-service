@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: layout('Edit Vendor', ~{::section})}">
+<section>
+    <div class="topbar">
+        <div>
+            <p class="eyebrow">Patients</p>
+            <h2 class="page-title">Edit Vendor</h2>
+        </div>
+        <div class="actions" style="margin-left:auto;">
+            <a class="btn ghost" th:href="@{/vendors}">Back to Vendors</a>
+        </div>
+    </div>
+
+    <div class="panel">
+        <form th:action="@{/vendors/{id}/edit(id=${vendor.id})}" method="post" enctype="multipart/form-data">
+            <input th:if="${_csrf != null}" type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+            <div class="form-grid">
+                <div class="field">
+                    <label class="req">Vendor name</label>
+                    <input type="text" name="vendorName" maxlength="150" required th:value="${vendor.vendorName}"/>
+                </div>
+                <div class="field">
+                    <label>Email ID</label>
+                    <input type="email" name="emailId" maxlength="150" th:value="${vendor.emailId}"/>
+                </div>
+                <div class="field full">
+                    <label>Address</label>
+                    <textarea name="address" rows="3" maxlength="500" th:text="${vendor.address}"></textarea>
+                </div>
+                <div class="field">
+                    <label>Mobile no.</label>
+                    <input type="text" name="mobileNo" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" th:value="${vendor.mobileNo}"/>
+                </div>
+                <div class="field full">
+                    <label>Upload Vendor document</label>
+                    <div class="file-upload">
+                        <input id="vendorDocument" type="file" name="document" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.csv"/>
+                        <label for="vendorDocument" class="btn secondary file-label">Browse</label>
+                        <span class="file-name">Replace existing document (optional)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="actions" style="margin-top:20px">
+                <button class="btn" type="submit">Save changes</button>
+            </div>
+        </form>
+    </div>
+</section>
+</html>

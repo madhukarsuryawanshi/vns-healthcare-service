@@ -16,6 +16,21 @@
             <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
             <script>
                 document.addEventListener('DOMContentLoaded', function () {
+                    const typeRadios = document.querySelectorAll('input[name="customerType"]');
+                    const vendorField = document.getElementById('customer-vendor-field');
+                    const vendorSelect = document.getElementById('customerVendorId');
+                    function updateCustomerType() {
+                        const selected = document.querySelector('input[name="customerType"]:checked');
+                        const showVendor = selected && selected.value === 'VENDOR';
+                        if (vendorField) vendorField.style.display = showVendor ? '' : 'none';
+                        if (vendorSelect) {
+                            vendorSelect.disabled = !showVendor;
+                            if (!showVendor) vendorSelect.value = '';
+                        }
+                    }
+                    typeRadios.forEach(function (radio) { radio.addEventListener('change', updateCustomerType); });
+                    updateCustomerType();
+
                     const input = document.getElementById('customerDocument');
                     const fileName = document.querySelector('.file-name');
                     if (input && fileName) {
@@ -40,6 +55,24 @@
                     <label>Email</label>
                     <input type="email" th:field="*{email}" placeholder="name@example.com"/>
                     <div class="error-text" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></div>
+                </div>
+                <div class="field full">
+                    <label class="req">Customer type</label>
+                    <div style="display:flex; gap:18px; align-items:center; min-height:42px;">
+                        <label style="display:flex; align-items:center; gap:6px; font-weight:600;">
+                            <input type="radio" name="customerType" value="INDIVIDUAL" th:checked="${form.customerType == null or form.customerType == 'INDIVIDUAL'}"/> Individual
+                        </label>
+                        <label style="display:flex; align-items:center; gap:6px; font-weight:600;">
+                            <input type="radio" name="customerType" value="VENDOR" th:checked="${form.customerType == 'VENDOR'}"/> Vendor
+                        </label>
+                    </div>
+                </div>
+                <div class="field" id="customer-vendor-field" style="display:none">
+                    <label class="req">Vendor</label>
+                    <select id="customerVendorId" th:field="*{vendorId}">
+                        <option value="">Select Vendor</option>
+                        <option th:each="vendor : ${vendors}" th:value="${vendor.id}" th:text="${vendor.vendorName}">Vendor</option>
+                    </select>
                 </div>
                 <div class="field full">
                     <label class="req">Address</label>

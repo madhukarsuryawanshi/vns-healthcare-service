@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: layout('Vendors', ~{::section})}">
+<section>
+    <div class="topbar">
+        <div>
+            <p class="eyebrow">Patients</p>
+            <h2 class="page-title">Vendors</h2>
+        </div>
+        <div class="actions">
+            <a class="btn ghost" th:href="@{/customers}">Back to Patients</a>
+            <a class="btn" th:if="${canWriteCustomers}" th:href="@{/vendors/new}">Create Vendor</a>
+        </div>
+    </div>
+    <div class="panel">
+        <table class="vendors-table" th:if="${!vendors.isEmpty()}">
+            <style>
+                .vendors-table {
+                    border-collapse:collapse;
+                }
+                .vendors-table th {
+                    background:#d1d5db;
+                    color:#1f2937;
+                    text-align:center;
+                    border:1px solid #9ca3af;
+                }
+                .vendors-table td {
+                    border:1px solid #9ca3af;
+                }
+            </style>
+            <thead>
+            <tr>
+                <th>Vendor name</th>
+                <th>Email ID</th>
+                <th>Address</th>
+                <th>Mobile no.</th>
+                <th>Document</th>
+                <th>Action</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="vendor : ${vendors}">
+                <td><a th:href="@{/vendors/{id}(id=${vendor.id})}" th:text="${vendor.vendorName}" style="font-weight:700; text-decoration:none; color:inherit;">Vendor</a></td>
+                <td th:text="${vendor.emailId != null} ? ${vendor.emailId} : '—'">Email</td>
+                <td th:text="${vendor.address != null} ? ${vendor.address} : '—'">Address</td>
+                <td th:text="${vendor.mobileNo != null} ? ${vendor.mobileNo} : '—'">Mobile</td>
+                <td>
+                    <a class="btn ghost small" th:if="${vendor.documentData != null}" th:href="@{/vendors/{id}/document(id=${vendor.id})}">Download</a>
+                    <span class="sub" th:unless="${vendor.documentData != null}">—</span>
+                </td>
+                <td>
+                    <div class="row-actions" th:if="${canWriteCustomers}">
+                        <a class="btn ghost small" th:href="@{/vendors/{id}/edit(id=${vendor.id})}">Edit</a>
+                        <form th:action="@{/vendors/{id}/delete(id=${vendor.id})}" method="post" onsubmit="return confirm('Delete this vendor?');">
+                            <input th:if="${_csrf != null}" type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                            <button class="btn coral small" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+        <p class="empty" th:if="${vendors.isEmpty()}">No vendors found.</p>
+    </div>
+</section>
+</html>

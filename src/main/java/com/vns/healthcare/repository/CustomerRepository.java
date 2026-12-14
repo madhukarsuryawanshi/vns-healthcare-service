@@ -16,11 +16,14 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByCustCode(String custCode);
 
-    @EntityGraph(attributePaths = {"assignedEmployee", "documents"})
+    @EntityGraph(attributePaths = {"assignedEmployee", "documents", "vendor"})
     @Query("SELECT c FROM Customer c WHERE c.id = :id")
     Optional<Customer> findWithEmployee(@Param("id") Long id);
 
     List<Customer> findByAssignedEmployeeId(Long employeeId);
+
+    @EntityGraph(attributePaths = {"assignedEmployee", "vendor"})
+    List<Customer> findByVendorId(Long vendorId);
 
     @Query("SELECT DISTINCT c.assignedEmployee.id FROM Customer c WHERE c.assignedEmployee IS NOT NULL")
     List<Long> findAssignedEmployeeIds();

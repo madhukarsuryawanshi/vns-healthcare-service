@@ -10,6 +10,7 @@ import com.vns.healthcare.entity.Employee;
 import com.vns.healthcare.exception.BusinessException;
 import com.vns.healthcare.repository.CustomerDocumentRepository;
 import com.vns.healthcare.repository.CustomerRepository;
+import com.vns.healthcare.repository.VendorRepository;
 import com.vns.healthcare.web.CustomerForm;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,6 +44,7 @@ public class CustomerService {
     private final FileStorageService fileStorageService;
     private final CacheManager cacheManager;
     private final CacheRefreshService cacheRefreshService;
+    private final VendorRepository vendorRepository;
 
     public CustomerService(CustomerRepository customerRepository,
                           CustomerDocumentRepository documentRepository,
@@ -50,7 +52,8 @@ public class CustomerService {
                           CodeGeneratorService codeGeneratorService,
                           FileStorageService fileStorageService,
                           CacheManager cacheManager,
-                          CacheRefreshService cacheRefreshService) {
+                          CacheRefreshService cacheRefreshService,
+                          VendorRepository vendorRepository) {
         this.customerRepository = customerRepository;
         this.documentRepository = documentRepository;
         this.employeeService = employeeService;
@@ -58,6 +61,7 @@ public class CustomerService {
         this.fileStorageService = fileStorageService;
         this.cacheManager = cacheManager;
         this.cacheRefreshService = cacheRefreshService;
+        this.vendorRepository = vendorRepository;
     }
 
     @Transactional(readOnly = true)
@@ -361,6 +365,17 @@ public class CustomerService {
         customer.setCharges(form.getCharges());
         customer.setAdvancePayment(form.getAdvancePayment());
         customer.setEmail(blankToNull(form.getEmail()));
+        String customerType = form.getCustomerType() == null ? "INDIVIDUAL" : form.getCustomerType().trim().toUpperCase();
+        if (!"INDIVIDUAL".equals(customerType) && !"VENDOR".equals(customerType)) {
+            customerType = "INDIVIDUAL";
+        }
+        customer.setCustomerType(customerType);
+        if ("VENDOR".equals(customerType) && form.getVendorId() != null) {
+            customer.setVendor(vendorRepository.findById(form.getVendorId())
+                    .orElseThrow(() -> new BusinessException("Selected vendor not found")));
+        } else {
+            customer.setVendor(null);
+        }
         if (form.getEmployeeId() != null) {
             validateEmployeeAssignment(customer, form.getEmployeeId());
             customer.setAssignedEmployee(employeeService.get(form.getEmployeeId()));
