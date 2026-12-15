@@ -127,7 +127,7 @@
                     qrUrl: option.dataset.qrUrl || ''
                 };
             }
-            function buildInvoiceHtml() {
+            function buildInvoiceHtml(qrImageUrl) {
                 var account = selectedAccount();
                 var rowHtml = '';
                 rows.forEach(function (row) {
@@ -143,7 +143,7 @@
                         + '<br/>IFSC: ' + escapeHtml(account.ifscCode)
                         + (account.gpayPhonepe ? '<br/>GPay / PhonePe: ' + escapeHtml(account.gpayPhonepe) : '')
                         + '</div>'
-                        + (account.qrUrl ? '<img class="payment-qr" alt="GPay / PhonePe QR code" src="' + escapeHtml(account.qrUrl) + '"/>' : '')
+                        + (account.qrUrl ? '<span class="payment-qr"><img alt="GPay / PhonePe QR code" src="' + escapeHtml(qrImageUrl || account.qrUrl) + '"/></span>' : '')
                         + '</div></div>'
                     : '';
                 return '<!doctype html><html><head><meta charset="UTF-8"><title>Vendor Invoice - ' + escapeHtml(vendorName) + '</title><style>'
@@ -157,7 +157,7 @@
                     + '.vendor-box{border:1px solid #e5e7eb;border-radius:12px;background:#f8fafc;padding:14px 16px;margin:18px 0}'
                     + '.label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin-bottom:4px}'
                     + '.value{font-size:14px;line-height:1.7;color:#0f172a}'
-                    + '.payment-details-row{display:flex;align-items:center;justify-content:space-between;gap:16px}.payment-qr{width:130px;height:130px;object-fit:contain;flex:0 0 130px;margin-left:auto}'
+                    + '.payment-details-row{display:flex;align-items:center;justify-content:space-between;gap:16px}.payment-qr{display:block;width:130px;height:130px;flex:0 0 130px;margin-left:auto;border-radius:12px;overflow:hidden}.payment-qr img{display:block;width:100%;height:100%;object-fit:contain;border-radius:inherit}'
                     + 'table{width:100%;border-collapse:collapse;margin-top:18px;border:1px solid #dfe7e3;background:#fff}'
                     + 'thead th{padding:12px 10px;background:#1b5c54;color:#fff;font-size:12px;text-transform:uppercase;text-align:left;border:1px solid rgba(255,255,255,.14)}'
                     + 'tbody td{padding:12px 10px;border:1px solid #e5e7eb;color:#24313d}'
@@ -189,7 +189,21 @@
             function printInvoice() {
                 var printWindow = window.open('', '_blank');
                 if (!printWindow) return;
-                printWindow.document.write(buildInvoiceHtml()); printWindow.document.close(); printWindow.focus(); printWindow.print();
+                var account = selectedAccount();
+                var qrImageUrl = account && account.qrUrl ? new URL(account.qrUrl, window.location.href).href : null;
+                printWindow.document.write(buildInvoiceHtml(qrImageUrl));
+                printWindow.document.close();
+                var images = Array.prototype.slice.call(printWindow.document.images);
+                Promise.all(images.map(function (image) {
+                    if (image.complete) return Promise.resolve();
+                    return new Promise(function (resolve) {
+                        image.addEventListener('load', resolve, {once:true});
+                        image.addEventListener('error', resolve, {once:true});
+                    });
+                })).then(function () {
+                    printWindow.focus();
+                    printWindow.print();
+                });
             }
             if (button) button.addEventListener('click', openAccountPicker);
             if (continueButton) continueButton.addEventListener('click', function () {
