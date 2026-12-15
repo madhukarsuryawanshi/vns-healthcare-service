@@ -1596,15 +1596,18 @@
                 var selectedAccount = getInvoiceAccountDetails(previewData) || getSelectedAccountDetails();
                 selectedAccount = await enrichSelectedAccountWithQr(selectedAccount);
                 var qrImageMarkup = resolveQrImageMarkup(selectedAccount);
+                var paymentLine = function (label, value) {
+                    return '<div class="payment-line"><span>' + label + '</span><span>:</span><span>' + (value || '—') + '</span></div>';
+                };
                 var accountLines = selectedAccount ? '<div class="account-box">' +
-                    '<div class="label">Bank account details</div>' +
-                    '<div class="value" style="font-size:14px; line-height:1.8; margin-top:8px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px;">' +
-                    '<div style="flex:1; min-width:0;">' +
-                    'Account Name: ' + (selectedAccount.accountName || '—') + '<br/>' +
-                    'Bank Name: ' + (selectedAccount.bankName || '—') + '<br/>' +
-                    'Account no.: ' + (selectedAccount.accountNo || '—') + '<br/>' +
-                    'IFSC code: ' + (selectedAccount.ifscCode || '—') + '<br/>' +
-                    'GPay / PhonePe: ' + (selectedAccount.gpayPhonepe || '—') +
+                    '<div class="label">Payment details</div>' +
+                    '<div class="payment-details-row">' +
+                    '<div class="payment-info">' +
+                    paymentLine('Account name', selectedAccount.accountName) +
+                    paymentLine('Bank', selectedAccount.bankName) +
+                    paymentLine('Account number', selectedAccount.accountNo) +
+                    paymentLine('IFSC', selectedAccount.ifscCode) +
+                    paymentLine('GPay / PhonePe', selectedAccount.gpayPhonepe) +
                     '</div>' +
                     qrImageMarkup +
                     '</div></div>' :
@@ -1632,6 +1635,10 @@
                     '.account-box{margin-top:18px;padding:14px 16px;border:1px solid #e5e7eb;border-radius:12px;background:#f8fafc; text-align:left;} ' +
                     '.account-box .label{font-weight:400;} ' +
                     '.account-box .value{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-weight:400;} ' +
+                    '.payment-details-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;} ' +
+                    '.payment-info{flex:1;min-width:0;font-size:14px;line-height:1.8;color:#0f172a;} ' +
+                    '.payment-line{display:grid;grid-template-columns:130px 12px minmax(0,1fr);gap:4px;} ' +
+                    '.payment-line span:first-child{white-space:nowrap;} ' +
                     '.account-box .value > div:first-child{flex:1;min-width:0;} ' +
                     '.account-box .value img{display:block;max-width:120px;width:120px;height:120px;object-fit:contain;border:1px solid #e5e7eb;border-radius:10px;background:#fff;flex-shrink:0;} ' +
                     '.invoice-table{width:100%; border-collapse:collapse; margin-top:18px; font-family:Arial,sans-serif; border-radius:12px; overflow:hidden; border:1px solid #dfe7e3; background:#fff;} ' +
