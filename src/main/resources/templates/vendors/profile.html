@@ -19,7 +19,20 @@
             <strong th:text="${#temporals.format(invoiceMonth.atDay(1), 'MMMM yyyy')}">Month</strong>
             <a class="btn ghost small" th:href="@{/vendors/{id}(id=${vendor.id},month=${nextMonth})}">Next month</a>
         </div>
-        <table>
+        <table class="vendor-patient-table">
+            <style>
+                .vendor-patient-table {
+                    border-collapse: collapse;
+                }
+                .vendor-patient-table th {
+                    background: #d1d5db;
+                    color: #1f2937;
+                    border: 1px solid #9ca3af;
+                }
+                .vendor-patient-table td {
+                    border: 1px solid #9ca3af;
+                }
+            </style>
             <thead>
             <tr>
                 <th>Patient</th>
@@ -31,7 +44,7 @@
             </thead>
             <tbody>
             <tr th:each="row : ${invoiceRows}">
-                <td th:text="${row.patientName}">Patient</td>
+                <td><a th:href="@{/customers/{id}(id=${row.patientId})}" th:text="${row.patientName}">Patient</a></td>
                 <td th:text="${row.employeeLabel}">Unassigned</td>
                 <td th:text="${row.days}">0</td>
                 <td th:text="${#numbers.formatDecimal(row.rate, 1, 'COMMA', 2, 'POINT')}">0.00</td>

@@ -108,20 +108,21 @@ public class VendorController {
             if (patient == null || patient.isClosed()) continue;
             java.util.List<com.vns.healthcare.entity.CustomerDuty> duties = customerDutyService.list(patient.getId(), from, to);
             int billableDays = 0;
+            java.util.Set<String> employeeNames = new java.util.LinkedHashSet<>();
             for (com.vns.healthcare.entity.CustomerDuty duty : duties) {
-                if (!duty.isHold() && duty.getEmployee() != null) billableDays++;
+                if (!duty.isHold() && duty.getEmployee() != null) {
+                    billableDays++;
+                    String fullName = duty.getEmployee().getFullName();
+                    employeeNames.add(fullName == null || fullName.isBlank() ? "Name unavailable" : fullName);
+                }
             }
             java.math.BigDecimal rate = patient.getCharges() == null ? java.math.BigDecimal.ZERO : patient.getCharges();
             java.math.BigDecimal amount = rate.multiply(java.math.BigDecimal.valueOf(billableDays)).setScale(2, java.math.RoundingMode.HALF_UP);
             grandTotal = grandTotal.add(amount);
             Map<String, Object> row = new java.util.LinkedHashMap<String, Object>();
+            row.put("patientId", patient.getId());
             row.put("patientName", patient.getPatientName());
-            String employeeLabel = "Unassigned";
-            if (patient.getAssignedEmployee() != null) {
-                String fullName = patient.getAssignedEmployee().getFullName();
-                employeeLabel = fullName == null || fullName.isBlank() ? "Name unavailable" : fullName;
-            }
-            row.put("employeeLabel", employeeLabel);
+            row.put("employeeLabel", employeeNames.isEmpty() ? "Unassigned" : String.join(", ", employeeNames));
             row.put("days", billableDays);
             row.put("rate", rate);
             row.put("amount", amount);
