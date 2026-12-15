@@ -3,6 +3,7 @@ package com.vns.healthcare.web;
 import com.vns.healthcare.entity.Vendor;
 import com.vns.healthcare.repository.VendorRepository;
 import com.vns.healthcare.repository.CustomerRepository;
+import com.vns.healthcare.repository.BusinessBankAccountRepository;
 import com.vns.healthcare.service.CustomerDutyService;
 import com.vns.healthcare.service.VendorService;
 import org.springframework.http.HttpHeaders;
@@ -30,15 +31,18 @@ public class VendorController {
     private final VendorRepository vendorRepository;
     private final CustomerRepository customerRepository;
     private final CustomerDutyService customerDutyService;
+    private final BusinessBankAccountRepository businessBankAccountRepository;
 
     public VendorController(VendorService vendorService,
                             VendorRepository vendorRepository,
                             CustomerRepository customerRepository,
-                            CustomerDutyService customerDutyService) {
+                            CustomerDutyService customerDutyService,
+                            BusinessBankAccountRepository businessBankAccountRepository) {
         this.vendorService = vendorService;
         this.vendorRepository = vendorRepository;
         this.customerRepository = customerRepository;
         this.customerDutyService = customerDutyService;
+        this.businessBankAccountRepository = businessBankAccountRepository;
     }
 
     @PreAuthorize("hasAuthority('customers:read') or hasAuthority('customers:write') or hasRole('ADMIN')")
@@ -114,11 +118,8 @@ public class VendorController {
             row.put("patientName", patient.getPatientName());
             String employeeLabel = "Unassigned";
             if (patient.getAssignedEmployee() != null) {
-                String empCode = patient.getAssignedEmployee().getEmpCode();
                 String fullName = patient.getAssignedEmployee().getFullName();
-                if (empCode != null && fullName != null) employeeLabel = empCode + " · " + fullName;
-                else if (fullName != null) employeeLabel = fullName;
-                else if (empCode != null) employeeLabel = empCode;
+                employeeLabel = fullName == null || fullName.isBlank() ? "Name unavailable" : fullName;
             }
             row.put("employeeLabel", employeeLabel);
             row.put("days", billableDays);
@@ -129,6 +130,7 @@ public class VendorController {
 
         model.addAttribute("page", "customers");
         model.addAttribute("vendor", vendor);
+        model.addAttribute("bankAccounts", businessBankAccountRepository.findAll());
         model.addAttribute("invoiceMonth", invoiceMonth);
         model.addAttribute("previousMonth", invoiceMonth.minusMonths(1));
         model.addAttribute("nextMonth", invoiceMonth.plusMonths(1));
