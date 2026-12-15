@@ -19,7 +19,20 @@
             <strong th:text="${#temporals.format(invoiceMonth.atDay(1), 'MMMM yyyy')}">Month</strong>
             <a class="btn ghost small" th:href="@{/vendors/{id}(id=${vendor.id},month=${nextMonth})}">Next month</a>
         </div>
-        <table>
+        <table class="vendor-patient-table">
+            <style>
+                .vendor-patient-table {
+                    border-collapse: collapse;
+                }
+                .vendor-patient-table th {
+                    background: #d1d5db;
+                    color: #1f2937;
+                    border: 1px solid #9ca3af;
+                }
+                .vendor-patient-table td {
+                    border: 1px solid #9ca3af;
+                }
+            </style>
             <thead>
             <tr>
                 <th>Patient</th>
@@ -31,7 +44,7 @@
             </thead>
             <tbody>
             <tr th:each="row : ${invoiceRows}">
-                <td th:text="${row.patientName}">Patient</td>
+                <td><a th:href="@{/customers/{id}(id=${row.patientId})}" th:text="${row.patientName}">Patient</a></td>
                 <td th:text="${row.employeeLabel}">Unassigned</td>
                 <td th:text="${row.days}">0</td>
                 <td th:text="${#numbers.formatDecimal(row.rate, 1, 'COMMA', 2, 'POINT')}">0.00</td>
@@ -53,9 +66,26 @@
         <div class="modal-content" style="height:min(84vh,760px);">
             <button type="button" class="modal-close" data-vendor-invoice-close aria-label="Close">×</button>
             <div style="padding:18px; background:#fff;">
-                <div id="vendor-invoice-preview" style="min-height:520px; border:1px solid #e5e7eb; border-radius:10px; overflow:hidden;"></div>
-                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
-                    <button type="button" id="print-vendor-invoice" class="btn">Print / Save as PDF</button>
+                <div id="vendor-invoice-account-picker">
+                    <h3 style="margin-top:0;">Select bank account</h3>
+                    <label for="vendor-invoice-account-select" style="display:block; margin-bottom:6px;">Payment account</label>
+                    <select id="vendor-invoice-account-select" aria-label="Select bank account" required style="width:100%; margin-bottom:12px;">
+                        <option value="">Select bank account</option>
+                        <option th:each="account : ${bankAccounts}"
+                                th:value="${account.id}"
+                                th:text="${account.accountName + ' · ' + account.bankName + ' · ' + account.accountNo}"
+                                th:attr="data-account-name=${account.accountName}, data-bank-name=${account.bankName}, data-account-no=${account.accountNo}, data-ifsc-code=${account.ifscCode}, data-gpay-phonepe=${account.gpayPhonepe}, data-qr-url=@{/admin/bank-accounts/{id}/qr(id=${account.id})}">Account</option>
+                    </select>
+                    <p class="sub" th:if="${#lists.isEmpty(bankAccounts)}">No bank accounts available.</p>
+                    <div style="display:flex; justify-content:flex-end;">
+                        <button type="button" id="continue-vendor-invoice" class="btn">Continue</button>
+                    </div>
+                </div>
+                <div id="vendor-invoice-preview-panel" style="display:none;">
+                    <div id="vendor-invoice-preview" style="min-height:520px; border:1px solid #e5e7eb; border-radius:10px; overflow:hidden;"></div>
+                    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                        <button type="button" id="print-vendor-invoice" class="btn">Print / Save as PDF</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -66,7 +96,11 @@
             var button = document.getElementById('generate-vendor-invoice');
             var modal = document.getElementById('vendor-invoice-modal');
             var preview = document.getElementById('vendor-invoice-preview');
+            var picker = document.getElementById('vendor-invoice-account-picker');
+            var previewPanel = document.getElementById('vendor-invoice-preview-panel');
+            var continueButton = document.getElementById('continue-vendor-invoice');
             var printButton = document.getElementById('print-vendor-invoice');
+            var accountSelect = document.getElementById('vendor-invoice-account-select');
             var rows = /*[[${invoiceRows}]]*/ [];
             var vendorName = /*[[${vendor.vendorName}]]*/ 'Vendor';
             var vendorEmail = /*[[${vendor.emailId}]]*/ '';
@@ -81,7 +115,20 @@
             function formatAmount(value) {
                 return '₹ ' + Number(value || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
             }
-            function buildInvoiceHtml() {
+            function selectedAccount() {
+                var option = accountSelect && accountSelect.selectedOptions.length ? accountSelect.selectedOptions[0] : null;
+                if (!option || !option.value) return null;
+                return {
+                    accountName: option.dataset.accountName || '',
+                    bankName: option.dataset.bankName || '',
+                    accountNo: option.dataset.accountNo || '',
+                    ifscCode: option.dataset.ifscCode || '',
+                    gpayPhonepe: option.dataset.gpayPhonepe || '',
+                    qrUrl: option.dataset.qrUrl || ''
+                };
+            }
+            function buildInvoiceHtml(qrImageUrl) {
+                var account = selectedAccount();
                 var rowHtml = '';
                 rows.forEach(function (row) {
                     rowHtml += '<tr><td>' + escapeHtml(row.patientName) + '</td><td>' + escapeHtml(row.employeeLabel)
@@ -89,6 +136,16 @@
                         + formatAmount(row.rate) + '</td><td style="text-align:right">' + formatAmount(row.amount) + '</td></tr>';
                 });
                 if (!rowHtml) rowHtml = '<tr><td colspan="5" style="text-align:center">No patients assigned to this vendor.</td></tr>';
+                var paymentDetails = account
+                    ? '<div class="vendor-box"><div class="label">Payment details</div><div class="payment-details-row">'
+                        + '<div class="value">Account name: ' + escapeHtml(account.accountName)
+                        + '<br/>Bank: ' + escapeHtml(account.bankName) + '<br/>Account number: ' + escapeHtml(account.accountNo)
+                        + '<br/>IFSC: ' + escapeHtml(account.ifscCode)
+                        + (account.gpayPhonepe ? '<br/>GPay / PhonePe: ' + escapeHtml(account.gpayPhonepe) : '')
+                        + '</div>'
+                        + (account.qrUrl ? '<span class="payment-qr"><img alt="GPay / PhonePe QR code" src="' + escapeHtml(qrImageUrl || account.qrUrl) + '"/></span>' : '')
+                        + '</div></div>'
+                    : '';
                 return '<!doctype html><html><head><meta charset="UTF-8"><title>Vendor Invoice - ' + escapeHtml(vendorName) + '</title><style>'
                     + 'body{font-family:Arial,sans-serif;padding:28px;background:#f5f3ee;color:#111827;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
                     + '.card{max-width:760px;margin:0 auto;border:1px solid #dfe7e3;border-radius:18px;padding:26px;background:#f5f2ee}'
@@ -100,13 +157,14 @@
                     + '.vendor-box{border:1px solid #e5e7eb;border-radius:12px;background:#f8fafc;padding:14px 16px;margin:18px 0}'
                     + '.label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin-bottom:4px}'
                     + '.value{font-size:14px;line-height:1.7;color:#0f172a}'
+                    + '.payment-details-row{display:flex;align-items:center;justify-content:space-between;gap:16px}.payment-qr{display:block;width:130px;height:130px;flex:0 0 130px;margin-left:auto;border-radius:12px;overflow:hidden}.payment-qr img{display:block;width:100%;height:100%;object-fit:contain;border-radius:inherit}'
                     + 'table{width:100%;border-collapse:collapse;margin-top:18px;border:1px solid #dfe7e3;background:#fff}'
                     + 'thead th{padding:12px 10px;background:#1b5c54;color:#fff;font-size:12px;text-transform:uppercase;text-align:left;border:1px solid rgba(255,255,255,.14)}'
                     + 'tbody td{padding:12px 10px;border:1px solid #e5e7eb;color:#24313d}'
                     + 'tbody tr:nth-child(even) td{background:#f8faf8}'
                     + '.summary-row{display:flex;justify-content:space-between;border-top:2px solid #d7c28a;padding-top:14px;margin-top:14px;font-size:20px;font-weight:700;color:#1b5c54}'
                     + '.total-pill{padding:8px 12px;border-radius:999px;background:#eaf3ef;color:#1b5c54}'
-                    + '@media print{body{padding:0}.card{border:none;max-width:100%}}'
+                    + '@media(max-width:520px){.payment-details-row{align-items:flex-start;flex-wrap:wrap}}@media print{body{padding:0}.card{border:none;max-width:100%}}'
                     + '</style></head><body><div class="card">'
                     + '<div class="brand-row"><div class="brand-copy"><h1><u>VNS Healthcare</u></h1><p>Home care desk</p><p>Office: Sr. No. 56/1, Shewanti colony, Near Chintamani Chowk, Chinchwad, Pune - 33</p></div></div>'
                     + '<div class="title"><u>Vendor Invoice</u></div><div class="subtitle">Invoice Month: ' + escapeHtml(monthLabel) + ' · Generated on ' + escapeHtml(new Date().toLocaleString('en-IN')) + '</div>'
@@ -114,18 +172,47 @@
                     + '<br/>Email: ' + escapeHtml(vendorEmail || '—') + '<br/>Address: ' + escapeHtml(vendorAddress || '—')
                     + '<br/>Mobile: ' + escapeHtml(vendorMobile || '—') + '</div></div>'
                     + '<table><thead><tr><th>Patient</th><th>Assigned Employee</th><th style="text-align:center">Number of Days</th><th style="text-align:right">Per Day Charges</th><th style="text-align:right">Amount</th></tr></thead><tbody>' + rowHtml + '</tbody></table>'
+                    + paymentDetails
                     + '<div class="summary-row"><span>Net amount</span><span class="total-pill">' + formatAmount(grandTotal) + '</span></div></div></body></html>';
             }
             function openPreview() {
                 preview.innerHTML = '<iframe title="Vendor Invoice preview" style="width:100%;height:520px;border:0;background:#fff" srcdoc="' + buildInvoiceHtml().replace(/"/g,'&quot;') + '"></iframe>';
-                modal.style.display = 'flex'; modal.setAttribute('aria-hidden','false');
+                picker.style.display = 'none';
+                previewPanel.style.display = 'block';
+            }
+            function openAccountPicker() {
+                picker.style.display = 'block';
+                previewPanel.style.display = 'none';
+                modal.style.display = 'flex';
+                modal.setAttribute('aria-hidden','false');
             }
             function printInvoice() {
                 var printWindow = window.open('', '_blank');
                 if (!printWindow) return;
-                printWindow.document.write(buildInvoiceHtml()); printWindow.document.close(); printWindow.focus(); printWindow.print();
+                var account = selectedAccount();
+                var qrImageUrl = account && account.qrUrl ? new URL(account.qrUrl, window.location.href).href : null;
+                printWindow.document.write(buildInvoiceHtml(qrImageUrl));
+                printWindow.document.close();
+                var images = Array.prototype.slice.call(printWindow.document.images);
+                Promise.all(images.map(function (image) {
+                    if (image.complete) return Promise.resolve();
+                    return new Promise(function (resolve) {
+                        image.addEventListener('load', resolve, {once:true});
+                        image.addEventListener('error', resolve, {once:true});
+                    });
+                })).then(function () {
+                    printWindow.focus();
+                    printWindow.print();
+                });
             }
-            if (button) button.addEventListener('click', openPreview);
+            if (button) button.addEventListener('click', openAccountPicker);
+            if (continueButton) continueButton.addEventListener('click', function () {
+                if (!selectedAccount()) {
+                    accountSelect.reportValidity();
+                    return;
+                }
+                openPreview();
+            });
             if (printButton) printButton.addEventListener('click', printInvoice);
             document.querySelectorAll('[data-vendor-invoice-close]').forEach(function (element) {
                 element.addEventListener('click', function () { modal.style.display = 'none'; modal.setAttribute('aria-hidden','true'); });

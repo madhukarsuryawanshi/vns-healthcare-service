@@ -3,6 +3,7 @@ package com.vns.healthcare.web;
 import com.vns.healthcare.entity.Vendor;
 import com.vns.healthcare.repository.VendorRepository;
 import com.vns.healthcare.repository.CustomerRepository;
+import com.vns.healthcare.repository.BusinessBankAccountRepository;
 import com.vns.healthcare.service.CustomerDutyService;
 import com.vns.healthcare.service.VendorService;
 import org.springframework.http.HttpHeaders;
@@ -30,15 +31,18 @@ public class VendorController {
     private final VendorRepository vendorRepository;
     private final CustomerRepository customerRepository;
     private final CustomerDutyService customerDutyService;
+    private final BusinessBankAccountRepository businessBankAccountRepository;
 
     public VendorController(VendorService vendorService,
                             VendorRepository vendorRepository,
                             CustomerRepository customerRepository,
-                            CustomerDutyService customerDutyService) {
+                            CustomerDutyService customerDutyService,
+                            BusinessBankAccountRepository businessBankAccountRepository) {
         this.vendorService = vendorService;
         this.vendorRepository = vendorRepository;
         this.customerRepository = customerRepository;
         this.customerDutyService = customerDutyService;
+        this.businessBankAccountRepository = businessBankAccountRepository;
     }
 
     @PreAuthorize("hasAuthority('customers:read') or hasAuthority('customers:write') or hasRole('ADMIN')")
@@ -104,23 +108,21 @@ public class VendorController {
             if (patient == null || patient.isClosed()) continue;
             java.util.List<com.vns.healthcare.entity.CustomerDuty> duties = customerDutyService.list(patient.getId(), from, to);
             int billableDays = 0;
+            java.util.Set<String> employeeNames = new java.util.LinkedHashSet<>();
             for (com.vns.healthcare.entity.CustomerDuty duty : duties) {
-                if (!duty.isHold() && duty.getEmployee() != null) billableDays++;
+                if (!duty.isHold() && duty.getEmployee() != null) {
+                    billableDays++;
+                    String fullName = duty.getEmployee().getFullName();
+                    employeeNames.add(fullName == null || fullName.isBlank() ? "Name unavailable" : fullName);
+                }
             }
             java.math.BigDecimal rate = patient.getCharges() == null ? java.math.BigDecimal.ZERO : patient.getCharges();
             java.math.BigDecimal amount = rate.multiply(java.math.BigDecimal.valueOf(billableDays)).setScale(2, java.math.RoundingMode.HALF_UP);
             grandTotal = grandTotal.add(amount);
             Map<String, Object> row = new java.util.LinkedHashMap<String, Object>();
+            row.put("patientId", patient.getId());
             row.put("patientName", patient.getPatientName());
-            String employeeLabel = "Unassigned";
-            if (patient.getAssignedEmployee() != null) {
-                String empCode = patient.getAssignedEmployee().getEmpCode();
-                String fullName = patient.getAssignedEmployee().getFullName();
-                if (empCode != null && fullName != null) employeeLabel = empCode + " · " + fullName;
-                else if (fullName != null) employeeLabel = fullName;
-                else if (empCode != null) employeeLabel = empCode;
-            }
-            row.put("employeeLabel", employeeLabel);
+            row.put("employeeLabel", employeeNames.isEmpty() ? "Unassigned" : String.join(", ", employeeNames));
             row.put("days", billableDays);
             row.put("rate", rate);
             row.put("amount", amount);
@@ -129,6 +131,7 @@ public class VendorController {
 
         model.addAttribute("page", "customers");
         model.addAttribute("vendor", vendor);
+        model.addAttribute("bankAccounts", businessBankAccountRepository.findAll());
         model.addAttribute("invoiceMonth", invoiceMonth);
         model.addAttribute("previousMonth", invoiceMonth.minusMonths(1));
         model.addAttribute("nextMonth", invoiceMonth.plusMonths(1));
