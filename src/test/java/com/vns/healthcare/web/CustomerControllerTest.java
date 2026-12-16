@@ -10,6 +10,7 @@ import com.vns.healthcare.repository.CustomerInvoiceRepository;
 import com.vns.healthcare.security.UserActivityService;
 import com.vns.healthcare.service.CustomerChargeStatusService;
 import com.vns.healthcare.service.CustomerDutyService;
+import com.vns.healthcare.service.CustomerDutyRosterPdfService;
 import com.vns.healthcare.service.CustomerReportService;
 import com.vns.healthcare.service.CustomerService;
 import com.vns.healthcare.service.EmployeeService;
@@ -62,6 +63,8 @@ class CustomerControllerTest {
     @Mock
     private PatientAttendanceExportService patientAttendanceExportService;
     @Mock
+    private CustomerDutyRosterPdfService customerDutyRosterPdfService;
+    @Mock
     private UserActivityService userActivityService;
     @Mock
     private com.vns.healthcare.repository.VendorRepository vendorRepository;
@@ -84,6 +87,7 @@ class CustomerControllerTest {
                 appSequenceRepository,
                 chargeStatusService,
                 patientAttendanceExportService,
+                customerDutyRosterPdfService,
                 userActivityService,
                 vendorRepository);
     }
@@ -266,6 +270,28 @@ class CustomerControllerTest {
         verify(patientAttendanceExportService).buildExcel(
                 Collections.emptyList(), java.util.List.of(month, month.plusDays(1)),
                 Collections.emptyMap(), Collections.emptyMap());
+    }
+
+    @Test
+    void downloadDutyRosterPdf_returnsAttachmentForRequestedMonth() {
+        Customer customer = new Customer();
+        customer.setId(12L);
+        customer.setCustCode("CUS-1001");
+        customer.setPatientName("Anita");
+        LocalDate monthStart = LocalDate.of(2028, 2, 1);
+        when(customerService.get(12L)).thenReturn(customer);
+        when(dutyService.list(12L, monthStart, LocalDate.of(2028, 2, 29))).thenReturn(Collections.emptyList());
+        when(customerDutyRosterPdfService.generate(customer, java.time.YearMonth.of(2028, 2), Collections.emptyList()))
+                .thenReturn(new byte[]{4, 5, 6});
+
+        ResponseEntity<byte[]> response = controller.downloadDutyRosterPdf(12L, "2028-02");
+
+        assertEquals(200, response.getStatusCode().value());
+        assertArrayEquals(new byte[]{4, 5, 6}, response.getBody());
+        assertEquals("attachment; filename=\"duty-roster-CUS-1001-2028-02.pdf\"",
+                response.getHeaders().getFirst(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION));
+        assertEquals("application/pdf", response.getHeaders().getContentType().toString());
+        verify(customerDutyRosterPdfService).generate(customer, java.time.YearMonth.of(2028, 2), Collections.emptyList());
     }
 
     @Test

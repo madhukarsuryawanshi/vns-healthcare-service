@@ -14,6 +14,7 @@ import com.vns.healthcare.repository.BusinessBankAccountRepository;
 import com.vns.healthcare.repository.CustomerInvoiceRepository;
 import com.vns.healthcare.service.CustomerChargeStatusService;
 import com.vns.healthcare.service.CustomerDutyService;
+import com.vns.healthcare.service.CustomerDutyRosterPdfService;
 import com.vns.healthcare.service.CustomerReportService;
 import com.vns.healthcare.service.PatientAttendanceExportService;
 import com.vns.healthcare.service.CustomerService;
@@ -76,6 +77,7 @@ public class CustomerController {
     private final AppSequenceRepository appSequenceRepository;
     private final CustomerChargeStatusService chargeStatusService;
     private final PatientAttendanceExportService patientAttendanceExportService;
+    private final CustomerDutyRosterPdfService customerDutyRosterPdfService;
     private final com.vns.healthcare.security.UserActivityService userActivityService;
     private final com.vns.healthcare.repository.VendorRepository vendorRepository;
     private final Map<String, SuggestionCacheEntry> suggestionCache = new ConcurrentHashMap<String, SuggestionCacheEntry>();
@@ -91,6 +93,7 @@ public class CustomerController {
                               AppSequenceRepository appSequenceRepository,
                               CustomerChargeStatusService chargeStatusService,
                               PatientAttendanceExportService patientAttendanceExportService,
+                              CustomerDutyRosterPdfService customerDutyRosterPdfService,
                               com.vns.healthcare.security.UserActivityService userActivityService,
                               com.vns.healthcare.repository.VendorRepository vendorRepository) {
         this.customerService = customerService;
@@ -104,6 +107,7 @@ public class CustomerController {
         this.appSequenceRepository = appSequenceRepository;
         this.chargeStatusService = chargeStatusService;
         this.patientAttendanceExportService = patientAttendanceExportService;
+        this.customerDutyRosterPdfService = customerDutyRosterPdfService;
         this.userActivityService = userActivityService;
         this.vendorRepository = vendorRepository;
     }
@@ -529,6 +533,26 @@ public class CustomerController {
         model.addAttribute("chargeStatusPrevYear", selectedChargeYear - 1);
         model.addAttribute("chargeStatusNextYear", selectedChargeYear + 1);
         return "customers/detail";
+    }
+
+    @PreAuthorize("hasAuthority('customers:read') or hasAuthority('customers:write') or hasRole('ADMIN')")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @GetMapping("/{id:\\d+}/duty-roster.pdf")
+    public ResponseEntity<byte[]> downloadDutyRosterPdf(@PathVariable Long id,
+                                                         @RequestParam(value = "month", required = false) String month) {
+        Customer customer = customerService.get(id);
+        YearMonth yearMonth = parseMonth(month);
+        LocalDate from = yearMonth.atDay(1);
+        LocalDate to = yearMonth.atEndOfMonth();
+        byte[] pdf = customerDutyRosterPdfService.generate(customer, yearMonth, dutyService.list(id, from, to));
+        String customerCode = customer.getCustCode() == null
+                ? String.valueOf(id)
+                : customer.getCustCode().replaceAll("[^A-Za-z0-9_-]", "_");
+        String filename = "duty-roster-" + customerCode + "-" + yearMonth + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 
     private LocalDate resolveOpenChargesStart(Customer customer, LocalDate billTo) {

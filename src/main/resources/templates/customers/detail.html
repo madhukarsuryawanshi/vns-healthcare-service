@@ -443,8 +443,9 @@
                 <form id="customer-duty-month-form" method="get" th:action="@{/customers/{id}(id=${customer.id})}" class="search" style="margin:0">
                     <input type="hidden" name="tab" value="duty"/>
                     <input type="month" name="month" th:value="${month}"/>
-                    <button class="btn ghost" type="submit">Show month</button>
+                    <button class="btn ghost" type="submit" style="white-space:nowrap; width:max-content;">Show month</button>
                 </form>
+                <a class="btn ghost" th:href="@{/customers/{id}/duty-roster.pdf(id=${customer.id},month=${month})}">Download PDF</a>
             </div>
             <table data-pagination-disabled="true">
                 <thead>
