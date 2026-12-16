@@ -15,6 +15,7 @@ import com.vns.healthcare.repository.CustomerInvoiceRepository;
 import com.vns.healthcare.service.CustomerChargeStatusService;
 import com.vns.healthcare.service.CustomerDutyService;
 import com.vns.healthcare.service.CustomerReportService;
+import com.vns.healthcare.service.PatientAttendanceExportService;
 import com.vns.healthcare.service.CustomerService;
 import com.vns.healthcare.service.EmployeeService;
 import com.vns.healthcare.service.FileStorageService;
@@ -74,6 +75,7 @@ public class CustomerController {
     private final CustomerInvoiceRepository customerInvoiceRepository;
     private final AppSequenceRepository appSequenceRepository;
     private final CustomerChargeStatusService chargeStatusService;
+    private final PatientAttendanceExportService patientAttendanceExportService;
     private final com.vns.healthcare.security.UserActivityService userActivityService;
     private final com.vns.healthcare.repository.VendorRepository vendorRepository;
     private final Map<String, SuggestionCacheEntry> suggestionCache = new ConcurrentHashMap<String, SuggestionCacheEntry>();
@@ -88,6 +90,7 @@ public class CustomerController {
                               CustomerInvoiceRepository customerInvoiceRepository,
                               AppSequenceRepository appSequenceRepository,
                               CustomerChargeStatusService chargeStatusService,
+                              PatientAttendanceExportService patientAttendanceExportService,
                               com.vns.healthcare.security.UserActivityService userActivityService,
                               com.vns.healthcare.repository.VendorRepository vendorRepository) {
         this.customerService = customerService;
@@ -100,6 +103,7 @@ public class CustomerController {
         this.customerInvoiceRepository = customerInvoiceRepository;
         this.appSequenceRepository = appSequenceRepository;
         this.chargeStatusService = chargeStatusService;
+        this.patientAttendanceExportService = patientAttendanceExportService;
         this.userActivityService = userActivityService;
         this.vendorRepository = vendorRepository;
     }
@@ -359,6 +363,38 @@ public class CustomerController {
         model.addAttribute("previousMonth", monthStart.minusMonths(1));
         model.addAttribute("nextMonth", monthStart.plusMonths(1));
         return "customers/attendance";
+    }
+
+    @PreAuthorize("hasAuthority('customers:read') or hasAuthority('customers:write') or hasRole('ADMIN')")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @GetMapping("/attendance/download")
+    public ResponseEntity<byte[]> downloadPatientAttendance(@RequestParam(value = "date", required = false)
+                                                             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        LocalDate monthStart = (date == null ? LocalDate.now() : date).withDayOfMonth(1);
+        LocalDate monthEnd = monthStart.withDayOfMonth(monthStart.lengthOfMonth());
+        Page<Customer> customerPage = customerService.listPage(
+                PageRequest.of(0, 1000, Sort.by(Sort.Direction.ASC, "custCode")));
+        List<Customer> customers = new ArrayList<Customer>();
+        for (Customer customer : customerPage.getContent()) {
+            if (customer != null && !customer.isClosed()) {
+                customers.add(customer);
+            }
+        }
+        customers.sort(comparatorForCustomer("custCode"));
+
+        Map<String, CustomerDuty> dutiesByKey = dutyService.indexInRange(monthStart, monthEnd);
+        Map<Long, Map<String, com.vns.healthcare.entity.Attendance>> attendanceByEmployee =
+                attendanceService.monthlyRoster(monthStart);
+        List<LocalDate> monthDays = dutyService.daysInRange(monthStart, monthEnd);
+        byte[] excel = patientAttendanceExportService.buildExcel(
+                customers, monthDays, dutiesByKey, attendanceByEmployee);
+        String filename = "VNS-patient-attendance-" + monthStart.getYear() + "-"
+                + String.format("%02d", monthStart.getMonthValue()) + ".xlsx";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(excel);
     }
 
     @GetMapping("/report")
@@ -988,4 +1024,3 @@ public class CustomerController {
         return form;
     }
 }
-

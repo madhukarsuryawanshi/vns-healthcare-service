@@ -14,6 +14,7 @@ import com.vns.healthcare.service.CustomerReportService;
 import com.vns.healthcare.service.CustomerService;
 import com.vns.healthcare.service.EmployeeService;
 import com.vns.healthcare.service.FileStorageService;
+import com.vns.healthcare.service.PatientAttendanceExportService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,6 +60,8 @@ class CustomerControllerTest {
     @Mock
     private CustomerChargeStatusService chargeStatusService;
     @Mock
+    private PatientAttendanceExportService patientAttendanceExportService;
+    @Mock
     private UserActivityService userActivityService;
     @Mock
     private com.vns.healthcare.repository.VendorRepository vendorRepository;
@@ -80,6 +83,7 @@ class CustomerControllerTest {
                 customerInvoiceRepository,
                 appSequenceRepository,
                 chargeStatusService,
+                patientAttendanceExportService,
                 userActivityService,
                 vendorRepository);
     }
@@ -236,6 +240,32 @@ class CustomerControllerTest {
         assertEquals(0, model.getAttribute("presentCount"));
         assertEquals(0, model.getAttribute("holdCount"));
         assertEquals(java.util.List.of(customer), model.getAttribute("customers"));
+    }
+
+    @Test
+    void downloadPatientAttendance_returnsExcelAttachmentForRequestedMonth() {
+        LocalDate month = LocalDate.of(2028, 2, 1);
+        org.springframework.data.domain.Page<Customer> page =
+                new org.springframework.data.domain.PageImpl<>(Collections.emptyList());
+        when(customerService.listPage(any(org.springframework.data.domain.Pageable.class))).thenReturn(page);
+        when(dutyService.indexInRange(month, LocalDate.of(2028, 2, 29))).thenReturn(Collections.emptyMap());
+        when(dutyService.daysInRange(month, LocalDate.of(2028, 2, 29)))
+                .thenReturn(java.util.List.of(month, month.plusDays(1)));
+        when(attendanceService.monthlyRoster(month)).thenReturn(Collections.emptyMap());
+        when(patientAttendanceExportService.buildExcel(
+                any(), any(), any(), any())).thenReturn(new byte[]{1, 2, 3});
+
+        ResponseEntity<byte[]> response = controller.downloadPatientAttendance(LocalDate.of(2028, 2, 17));
+
+        assertEquals(200, response.getStatusCode().value());
+        assertArrayEquals(new byte[]{1, 2, 3}, response.getBody());
+        assertEquals("attachment; filename=\"VNS-patient-attendance-2028-02.xlsx\"",
+                response.getHeaders().getFirst(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION));
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                response.getHeaders().getContentType().toString());
+        verify(patientAttendanceExportService).buildExcel(
+                Collections.emptyList(), java.util.List.of(month, month.plusDays(1)),
+                Collections.emptyMap(), Collections.emptyMap());
     }
 
     @Test
