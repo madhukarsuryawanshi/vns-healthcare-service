@@ -14,6 +14,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
@@ -48,17 +49,36 @@ public class PatientAttendanceExportService {
             bodyStyle.setAlignment(HorizontalAlignment.CENTER);
             bodyStyle.setVerticalAlignment(VerticalAlignment.CENTER);
 
+            CellStyle light80BodyStyle = createAccentStyle(workbook, bodyStyle, 0.8);
+            CellStyle light60BodyStyle = createAccentStyle(workbook, bodyStyle, 0.6);
+
             CellStyle presentStyle = workbook.createCellStyle();
             presentStyle.cloneStyleFrom(bodyStyle);
             org.apache.poi.ss.usermodel.Font presentFont = workbook.createFont();
             presentFont.setColor(IndexedColors.GREEN.getIndex());
             presentStyle.setFont(presentFont);
 
+            CellStyle light80PresentStyle = workbook.createCellStyle();
+            light80PresentStyle.cloneStyleFrom(light80BodyStyle);
+            light80PresentStyle.setFont(presentFont);
+
+            CellStyle light60PresentStyle = workbook.createCellStyle();
+            light60PresentStyle.cloneStyleFrom(light60BodyStyle);
+            light60PresentStyle.setFont(presentFont);
+
             CellStyle holdStyle = workbook.createCellStyle();
             holdStyle.cloneStyleFrom(bodyStyle);
             org.apache.poi.ss.usermodel.Font holdFont = workbook.createFont();
             holdFont.setColor(IndexedColors.RED.getIndex());
             holdStyle.setFont(holdFont);
+
+            CellStyle light80HoldStyle = workbook.createCellStyle();
+            light80HoldStyle.cloneStyleFrom(light80BodyStyle);
+            light80HoldStyle.setFont(holdFont);
+
+            CellStyle light60HoldStyle = workbook.createCellStyle();
+            light60HoldStyle.cloneStyleFrom(light60BodyStyle);
+            light60HoldStyle.setFont(holdFont);
 
             Row header = sheet.createRow(0);
             setCell(header, 0, "Patient ID", headerStyle);
@@ -68,17 +88,21 @@ public class PatientAttendanceExportService {
             }
 
             int rowIndex = 1;
+            boolean alternateRecord = false;
             for (Customer customer : customers) {
+                CellStyle recordStyle = alternateRecord ? light60BodyStyle : light80BodyStyle;
+                CellStyle recordPresentStyle = alternateRecord ? light60PresentStyle : light80PresentStyle;
+                CellStyle recordHoldStyle = alternateRecord ? light60HoldStyle : light80HoldStyle;
                 int statusRowIndex = rowIndex++;
                 int employeeRowIndex = rowIndex++;
                 Row statusRow = sheet.createRow(statusRowIndex);
                 Row employeeRow = sheet.createRow(employeeRowIndex);
                 for (int columnIndex = 0; columnIndex < monthDays.size() + 2; columnIndex++) {
-                    setCell(statusRow, columnIndex, null, bodyStyle);
-                    setCell(employeeRow, columnIndex, null, bodyStyle);
+                    setCell(statusRow, columnIndex, null, recordStyle);
+                    setCell(employeeRow, columnIndex, null, recordStyle);
                 }
-                setCell(statusRow, 0, customer.getCustCode(), bodyStyle);
-                setCell(statusRow, 1, customer.getPatientName(), bodyStyle);
+                setCell(statusRow, 0, customer.getCustCode(), recordStyle);
+                setCell(statusRow, 1, customer.getPatientName(), recordStyle);
                 sheet.addMergedRegion(new CellRangeAddress(statusRowIndex, employeeRowIndex, 0, 0));
                 sheet.addMergedRegion(new CellRangeAddress(statusRowIndex, employeeRowIndex, 1, 1));
 
@@ -91,7 +115,7 @@ public class PatientAttendanceExportService {
 
                     int columnIndex = dayIndex + 2;
                     if (duty.isHold()) {
-                        setCell(statusRow, columnIndex, "HOLD", holdStyle);
+                        setCell(statusRow, columnIndex, "HOLD", recordHoldStyle);
                         sheet.addMergedRegion(new CellRangeAddress(
                                 statusRowIndex, employeeRowIndex, columnIndex, columnIndex));
                         continue;
@@ -106,10 +130,11 @@ public class PatientAttendanceExportService {
                         attendance = employeeAttendance.get(day.toString());
                     }
                     String label = attendanceLabel(attendance);
-                    CellStyle statusStyle = "P".equals(label) ? presentStyle : bodyStyle;
+                    CellStyle statusStyle = "P".equals(label) ? recordPresentStyle : recordStyle;
                     setCell(statusRow, columnIndex, label, statusStyle);
-                    setCell(employeeRow, columnIndex, duty.getEmployee().getFullName(), bodyStyle);
+                    setCell(employeeRow, columnIndex, duty.getEmployee().getFullName(), recordStyle);
                 }
+                alternateRecord = !alternateRecord;
             }
 
             sheet.setColumnWidth(0, 16 * 256);
@@ -139,6 +164,17 @@ public class PatientAttendanceExportService {
             default:
                 return "";
         }
+    }
+
+    private CellStyle createAccentStyle(Workbook workbook, CellStyle baseStyle, double tint) {
+        CellStyle style = workbook.createCellStyle();
+        style.cloneStyleFrom(baseStyle);
+        XSSFColor accent6 = new XSSFColor();
+        accent6.setTheme(9);
+        accent6.setTint(tint);
+        style.setFillForegroundColor(accent6);
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        return style;
     }
 
     private void setBorders(CellStyle style) {

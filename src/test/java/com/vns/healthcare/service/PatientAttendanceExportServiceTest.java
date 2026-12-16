@@ -29,6 +29,10 @@ class PatientAttendanceExportServiceTest {
         patient.setId(7L);
         patient.setCustCode("CUS-1002");
         patient.setPatientName("Mrs Parwata Vardhini");
+        Customer nextPatient = new Customer();
+        nextPatient.setId(8L);
+        nextPatient.setCustCode("CUS-1003");
+        nextPatient.setPatientName("Another Patient");
 
         Employee firstEmployee = new Employee();
         firstEmployee.setId(11L);
@@ -51,7 +55,7 @@ class PatientAttendanceExportServiceTest {
         Attendance absent = new Attendance();
         absent.setStatus(AttendanceStatus.ABSENT);
         byte[] excel = exportService.buildExcel(
-                List.of(patient), days, duties,
+                List.of(patient, nextPatient), days, duties,
                 Map.of(11L, Map.of("2026-12-06", absent)));
 
         try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(excel))) {
@@ -78,11 +82,23 @@ class PatientAttendanceExportServiceTest {
             assertEquals(BorderStyle.THIN, sheet.getRow(2).getCell(0).getCellStyle().getBorderBottom());
             assertEquals("", sheet.getRow(2).getCell(0).getStringCellValue());
             assertEquals("", sheet.getRow(2).getCell(1).getStringCellValue());
-            assertEquals(4, sheet.getNumMergedRegions());
+            assertEquals(6, sheet.getNumMergedRegions());
             assertEquals(new CellRangeAddress(1, 2, 0, 0), sheet.getMergedRegion(0));
             assertEquals(new CellRangeAddress(1, 2, 1, 1), sheet.getMergedRegion(1));
             assertEquals(new CellRangeAddress(1, 2, 4, 4), sheet.getMergedRegion(2));
             assertEquals(new CellRangeAddress(1, 2, 5, 5), sheet.getMergedRegion(3));
+            assertEquals(new CellRangeAddress(3, 4, 0, 0), sheet.getMergedRegion(4));
+            assertEquals(new CellRangeAddress(3, 4, 1, 1), sheet.getMergedRegion(5));
+            var light60 = (org.apache.poi.xssf.usermodel.XSSFCellStyle)
+                    sheet.getRow(3).getCell(0).getCellStyle();
+            var light80 = (org.apache.poi.xssf.usermodel.XSSFCellStyle)
+                    sheet.getRow(1).getCell(0).getCellStyle();
+            assertEquals(9, light60.getFillForegroundColorColor().getTheme());
+            assertEquals(0.6, light60.getFillForegroundColorColor().getTint(), 0.001);
+            assertEquals(9, light80.getFillForegroundColorColor().getTheme());
+            assertEquals(0.8, light80.getFillForegroundColorColor().getTint(), 0.001);
+            assertEquals(9, ((org.apache.poi.xssf.usermodel.XSSFCellStyle)
+                    sheet.getRow(4).getCell(2).getCellStyle()).getFillForegroundColorColor().getTheme());
             assertEquals(2, sheet.getPaneInformation().getVerticalSplitPosition());
             assertEquals(1, sheet.getPaneInformation().getHorizontalSplitPosition());
         }
