@@ -47,6 +47,22 @@ class VendorServiceTest {
     }
 
     @Test
+    void create_requiresEmailAddressAndMobile() {
+        assertEquals("Email ID is required.", assertThrows(IllegalArgumentException.class,
+                () -> vendorService.create("ABC Vendor", " ", "Pune", "9876543210", null)).getMessage());
+        assertEquals("Address is required.", assertThrows(IllegalArgumentException.class,
+                () -> vendorService.create("ABC Vendor", "vendor@example.com", " ", "9876543210", null)).getMessage());
+        assertEquals("Enter a valid 10-digit mobile number.", assertThrows(IllegalArgumentException.class,
+                () -> vendorService.create("ABC Vendor", "vendor@example.com", "Pune", "123", null)).getMessage());
+    }
+
+    @Test
+    void create_rejectsInvalidEmail() {
+        assertEquals("Enter a valid email ID.", assertThrows(IllegalArgumentException.class,
+                () -> vendorService.create("ABC Vendor", "invalid-email", "Pune", "9876543210", null)).getMessage());
+    }
+
+    @Test
     void update_changesVendorFieldsAndPreservesExistingDocumentWhenNoNewFile() throws Exception {
         Vendor vendor = new Vendor();
         vendor.setVendorName("Old Vendor");

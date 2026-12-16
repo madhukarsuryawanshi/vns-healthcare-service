@@ -22,51 +22,77 @@
                 <span style="color:#64748b;">|</span>
                 <strong style="color:#dc2626;">HOLD = Absent</strong>
             </div>
-            <div th:if="${currentDay >= date and currentDay <= date.withDayOfMonth(date.lengthOfMonth())}" style="display:flex; gap:12px; align-items:center;">
-                <strong th:text="${#temporals.format(currentDay, 'dd MMM yyyy')} + ' — ' ">Today —</strong>
-                <strong style="color:#15803d;" th:text="'P: ' + ${presentCount}">P: 0</strong>
-                <strong style="color:#64748b;">|</strong>
-                <strong style="color:#dc2626;" th:text="'HOLD: ' + ${holdCount}">HOLD: 0</strong>
+            <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                <div th:if="${currentDay >= date and currentDay <= date.withDayOfMonth(date.lengthOfMonth())}" style="display:flex; gap:12px; align-items:center;">
+                    <strong th:text="${#temporals.format(currentDay, 'dd MMM yyyy')} + ' — ' ">Today —</strong>
+                    <strong style="color:#15803d;" th:text="'P: ' + ${presentCount}">P: 0</strong>
+                    <strong style="color:#64748b;">|</strong>
+                    <strong style="color:#dc2626;" th:text="'HOLD: ' + ${holdCount}">HOLD: 0</strong>
+                </div>
+                <a class="btn ghost small" th:href="@{/customers/attendance/download(date=${date})}">Download Attendance</a>
             </div>
         </div>
     </div>
 
     <style>
+        #patient-attendance-scroll,
+        #patient-attendance-scroll:hover {
+            transform: none;
+        }
+        #patient-attendance-scroll {
+            isolation: isolate;
+            padding-top: 0;
+            padding-left: 0;
+            padding-right: 0;
+        }
+        #patient-attendance-header-layer {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            width: max-content;
+            background: #e5e7eb;
+        }
+        #patient-attendance-header,
+        #patient-attendance-table {
+            border-collapse: separate;
+            border-spacing: 0;
+            table-layout: fixed;
+            width: max-content;
+            min-width: max-content;
+        }
+        #patient-attendance-table {
+            position: relative;
+            z-index: 1;
+        }
         #patient-attendance-table tbody tr { height:64px; }
         #patient-attendance-table tbody td { box-sizing:border-box; }
-        #patient-attendance-table th:nth-child(n+3),
+        #patient-attendance-header th,
+        #patient-attendance-table td { box-sizing:border-box; }
+        #patient-attendance-header th:nth-child(n+3),
         #patient-attendance-table td:nth-child(n+3) { width:96px; min-width:96px; max-width:96px; }
         #patient-attendance-table td:nth-child(n+3) strong { display:block; }
-        #patient-attendance-table th,
+        #patient-attendance-header th,
         #patient-attendance-table td { border-right:1px solid #cbd5e1; }
-        #patient-attendance-table th:last-child,
+        #patient-attendance-header th:last-child,
         #patient-attendance-table td:last-child { border-right:0; }
-        #patient-attendance-table thead th {
-            position:sticky;
-            top:0;
-            z-index:6;
+        #patient-attendance-header th {
             background:#e5e7eb;
             color:#1f2937;
             font-weight:700;
+            box-shadow:0 2px 3px rgba(15,23,42,.12);
         }
-        #patient-attendance-table tbody tr:nth-child(even) td {
-            background:#f5f7fa;
-        }
-        #patient-attendance-table tbody tr:nth-child(odd) td {
-            background:#eef2f6;
-        }
-        #patient-attendance-table th:nth-child(1),
+        #patient-attendance-header th:nth-child(1),
         #patient-attendance-table td:nth-child(1) {
             position:sticky;
             left:0;
-            z-index:8;
+            z-index:2;
             background:#e5e7eb;
         }
-        #patient-attendance-table th:nth-child(2),
+        #patient-attendance-header th:nth-child(2),
         #patient-attendance-table td:nth-child(2) {
             position:sticky;
             left:110px;
-            z-index:8;
+            z-index:2;
             background:#e5e7eb;
         }
         #patient-attendance-table tbody td:nth-child(1),
@@ -78,15 +104,33 @@
             background:#f5f7fa;
         }
     </style>
-    <div class="panel" style="overflow:auto; max-height:calc(100vh - 240px);">
-        <table id="patient-attendance-table" th:if="${!customers.isEmpty()}" data-pagination-disabled="true" style="min-width:max-content;">
-            <thead>
-            <tr>
-                <th>Patient ID</th>
-                <th>Patient Name</th>
-                <th th:each="day : ${monthDays}" th:text="${day.dayOfMonth}" style="text-align:center; min-width:85px;">1</th>
-            </tr>
-            </thead>
+    <div class="search" th:if="${!customers.isEmpty()}" style="align-items:center; max-width:540px;">
+        <label for="patient-attendance-search" style="white-space:nowrap; margin:0;">Search patient</label>
+        <input id="patient-attendance-search" type="search" placeholder="Patient ID or name" autocomplete="off"/>
+    </div>
+    <div id="patient-attendance-scroll" class="panel attendance-panel">
+        <div id="patient-attendance-header-layer" th:if="${!customers.isEmpty()}">
+            <table id="patient-attendance-header">
+                <colgroup>
+                    <col style="width:110px;"/>
+                    <col style="width:180px;"/>
+                    <col th:each="day : ${monthDays}" style="width:96px;"/>
+                </colgroup>
+                <thead>
+                <tr>
+                    <th style="width:110px; min-width:110px;">Patient ID</th>
+                    <th style="width:180px; min-width:180px;">Patient Name</th>
+                    <th th:each="day : ${monthDays}" th:text="${day.dayOfMonth}" style="text-align:center; width:96px; min-width:96px;">1</th>
+                </tr>
+                </thead>
+            </table>
+        </div>
+        <table id="patient-attendance-table" th:if="${!customers.isEmpty()}" data-pagination-disabled="true">
+            <colgroup>
+                <col style="width:110px;"/>
+                <col style="width:180px;"/>
+                <col th:each="day : ${monthDays}" style="width:96px;"/>
+            </colgroup>
             <tbody>
             <tr th:each="customer : ${customers}">
                 <td th:text="${customer.custCode}" style="min-width:110px;">CUS-1001</td>
@@ -111,6 +155,7 @@
             </tr>
             </tbody>
         </table>
+        <p id="patient-attendance-no-results" class="empty" style="display:none;">No patients match your search.</p>
         <p class="empty" th:if="${customers.isEmpty()}">No patients found.</p>
         <div id="patient-attendance-pagination" style="display:flex; justify-content:center; align-items:center; gap:6px; margin-top:12px;"></div>
     </div>
@@ -120,6 +165,10 @@
             var pagination = document.getElementById('patient-attendance-pagination');
             if (!table || !pagination) return;
             var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+            var filteredRows = rows.slice();
+            var searchInput = document.getElementById('patient-attendance-search');
+            var headerLayer = document.getElementById('patient-attendance-header-layer');
+            var noResults = document.getElementById('patient-attendance-no-results');
             var pageSize = 10;
             var currentPage = 1;
 
@@ -132,9 +181,24 @@
             }
 
             function render() {
-                var totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+                var totalPages = Math.ceil(filteredRows.length / pageSize);
+                rows.forEach(function (row) { row.style.display = 'none'; });
+                if (totalPages === 0) {
+                    currentPage = 0;
+                    table.style.display = 'none';
+                    headerLayer.style.display = 'none';
+                    noResults.style.display = '';
+                    pagination.innerHTML = '';
+                    pagination.style.display = 'none';
+                    return;
+                }
+
+                table.style.display = '';
+                headerLayer.style.display = '';
+                noResults.style.display = 'none';
+                pagination.style.display = 'flex';
                 currentPage = Math.min(currentPage, totalPages);
-                rows.forEach(function (row, index) {
+                filteredRows.forEach(function (row, index) {
                     row.style.display = (index >= (currentPage - 1) * pageSize && index < currentPage * pageSize) ? '' : 'none';
                 });
                 pagination.innerHTML = '';
@@ -164,6 +228,17 @@
                 next.addEventListener('click', function () { if (currentPage < totalPages) { currentPage++; render(); } });
                 pagination.appendChild(next);
             }
+
+            searchInput.addEventListener('input', function () {
+                var query = searchInput.value.trim().toLocaleLowerCase();
+                filteredRows = rows.filter(function (row) {
+                    var patientCode = row.cells[0].textContent || '';
+                    var patientName = row.cells[1].textContent || '';
+                    return (patientCode + ' ' + patientName).toLocaleLowerCase().indexOf(query) !== -1;
+                });
+                currentPage = 1;
+                render();
+            });
 
             render();
         })();
