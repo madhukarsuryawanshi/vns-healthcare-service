@@ -49,21 +49,34 @@ public class PatientAttendanceExportService {
             bodyStyle.setAlignment(HorizontalAlignment.CENTER);
             bodyStyle.setVerticalAlignment(VerticalAlignment.CENTER);
 
+            CellStyle dayStatusStyle = workbook.createCellStyle();
+            dayStatusStyle.cloneStyleFrom(bodyStyle);
+            dayStatusStyle.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.NONE);
+
+            CellStyle dayEmployeeStyle = workbook.createCellStyle();
+            dayEmployeeStyle.cloneStyleFrom(bodyStyle);
+            dayEmployeeStyle.setBorderTop(org.apache.poi.ss.usermodel.BorderStyle.NONE);
+
             CellStyle light80BodyStyle = createAccentStyle(workbook, bodyStyle, 0.8);
             CellStyle light60BodyStyle = createAccentStyle(workbook, bodyStyle, 0.6);
 
             CellStyle presentStyle = workbook.createCellStyle();
-            presentStyle.cloneStyleFrom(bodyStyle);
+            presentStyle.cloneStyleFrom(dayStatusStyle);
             org.apache.poi.ss.usermodel.Font presentFont = workbook.createFont();
             presentFont.setColor(IndexedColors.GREEN.getIndex());
             presentStyle.setFont(presentFont);
 
+            CellStyle light80DayStatusStyle = createAccentStyle(workbook, dayStatusStyle, 0.8);
+            CellStyle light60DayStatusStyle = createAccentStyle(workbook, dayStatusStyle, 0.6);
+            CellStyle light80DayEmployeeStyle = createAccentStyle(workbook, dayEmployeeStyle, 0.8);
+            CellStyle light60DayEmployeeStyle = createAccentStyle(workbook, dayEmployeeStyle, 0.6);
+
             CellStyle light80PresentStyle = workbook.createCellStyle();
-            light80PresentStyle.cloneStyleFrom(light80BodyStyle);
+            light80PresentStyle.cloneStyleFrom(light80DayStatusStyle);
             light80PresentStyle.setFont(presentFont);
 
             CellStyle light60PresentStyle = workbook.createCellStyle();
-            light60PresentStyle.cloneStyleFrom(light60BodyStyle);
+            light60PresentStyle.cloneStyleFrom(light60DayStatusStyle);
             light60PresentStyle.setFont(presentFont);
 
             CellStyle holdStyle = workbook.createCellStyle();
@@ -92,14 +105,21 @@ public class PatientAttendanceExportService {
             for (Customer customer : customers) {
                 CellStyle recordStyle = alternateRecord ? light60BodyStyle : light80BodyStyle;
                 CellStyle recordPresentStyle = alternateRecord ? light60PresentStyle : light80PresentStyle;
+                CellStyle recordDayStatusStyle = alternateRecord ? light60DayStatusStyle : light80DayStatusStyle;
+                CellStyle recordDayEmployeeStyle = alternateRecord ? light60DayEmployeeStyle : light80DayEmployeeStyle;
                 CellStyle recordHoldStyle = alternateRecord ? light60HoldStyle : light80HoldStyle;
                 int statusRowIndex = rowIndex++;
                 int employeeRowIndex = rowIndex++;
                 Row statusRow = sheet.createRow(statusRowIndex);
                 Row employeeRow = sheet.createRow(employeeRowIndex);
-                for (int columnIndex = 0; columnIndex < monthDays.size() + 2; columnIndex++) {
+                for (int columnIndex = 0; columnIndex < 2; columnIndex++) {
                     setCell(statusRow, columnIndex, null, recordStyle);
                     setCell(employeeRow, columnIndex, null, recordStyle);
+                }
+                for (int dayIndex = 0; dayIndex < monthDays.size(); dayIndex++) {
+                    int columnIndex = dayIndex + 2;
+                    setCell(statusRow, columnIndex, null, recordDayStatusStyle);
+                    setCell(employeeRow, columnIndex, null, recordDayEmployeeStyle);
                 }
                 setCell(statusRow, 0, customer.getCustCode(), recordStyle);
                 setCell(statusRow, 1, customer.getPatientName(), recordStyle);
@@ -130,9 +150,9 @@ public class PatientAttendanceExportService {
                         attendance = employeeAttendance.get(day.toString());
                     }
                     String label = attendanceLabel(attendance);
-                    CellStyle statusStyle = "P".equals(label) ? recordPresentStyle : recordStyle;
+                    CellStyle statusStyle = "P".equals(label) ? recordPresentStyle : recordDayStatusStyle;
                     setCell(statusRow, columnIndex, label, statusStyle);
-                    setCell(employeeRow, columnIndex, duty.getEmployee().getFullName(), recordStyle);
+                    setCell(employeeRow, columnIndex, duty.getEmployee().getFullName(), recordDayEmployeeStyle);
                 }
                 alternateRecord = !alternateRecord;
             }

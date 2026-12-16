@@ -80,6 +80,11 @@ class PatientAttendanceExportServiceTest {
             assertEquals(IndexedColors.RED.getIndex(),
                     workbook.getFontAt(sheet.getRow(1).getCell(4).getCellStyle().getFontIndexAsInt()).getColor());
             assertEquals(BorderStyle.THIN, sheet.getRow(2).getCell(0).getCellStyle().getBorderBottom());
+            assertEquals(BorderStyle.NONE, sheet.getRow(1).getCell(2).getCellStyle().getBorderBottom());
+            assertEquals(BorderStyle.NONE, sheet.getRow(2).getCell(2).getCellStyle().getBorderTop());
+            assertEquals(BorderStyle.THIN, sheet.getRow(2).getCell(2).getCellStyle().getBorderBottom());
+            assertEquals(BorderStyle.NONE, sheet.getRow(1).getCell(3).getCellStyle().getBorderBottom());
+            assertEquals(BorderStyle.NONE, sheet.getRow(2).getCell(3).getCellStyle().getBorderTop());
             assertEquals("", sheet.getRow(2).getCell(0).getStringCellValue());
             assertEquals("", sheet.getRow(2).getCell(1).getStringCellValue());
             assertEquals(6, sheet.getNumMergedRegions());
