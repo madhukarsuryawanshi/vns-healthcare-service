@@ -21,11 +21,21 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Controller
 @RequestMapping("/vendors")
 public class VendorController {
+
+    private static final DateTimeFormatter ROSTER_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 
     private final VendorService vendorService;
     private final VendorRepository vendorRepository;
@@ -104,18 +114,45 @@ public class VendorController {
         java.util.List<com.vns.healthcare.entity.Customer> patients = customerRepository.findByVendorId(id);
         java.math.BigDecimal grandTotal = java.math.BigDecimal.ZERO;
         java.util.List<Map<String, Object>> invoiceRows = new java.util.ArrayList<>();
+        java.util.List<Map<String, Object>> rosterGroups = new java.util.ArrayList<>();
         for (com.vns.healthcare.entity.Customer patient : patients) {
             if (patient == null || patient.isClosed()) continue;
             java.util.List<com.vns.healthcare.entity.CustomerDuty> duties = customerDutyService.list(patient.getId(), from, to);
+            Map<LocalDate, com.vns.healthcare.entity.CustomerDuty> dutiesByDate =
+                    new HashMap<LocalDate, com.vns.healthcare.entity.CustomerDuty>();
             int billableDays = 0;
             java.util.Set<String> employeeNames = new java.util.LinkedHashSet<>();
             for (com.vns.healthcare.entity.CustomerDuty duty : duties) {
+                dutiesByDate.put(duty.getDutyDate(), duty);
                 if (!duty.isHold() && duty.getEmployee() != null) {
                     billableDays++;
                     String fullName = duty.getEmployee().getFullName();
                     employeeNames.add(fullName == null || fullName.isBlank() ? "Name unavailable" : fullName);
                 }
             }
+            java.util.List<Map<String, Object>> patientRosterRows = new java.util.ArrayList<>();
+            for (LocalDate dutyDate = from; !dutyDate.isAfter(to); dutyDate = dutyDate.plusDays(1)) {
+                com.vns.healthcare.entity.CustomerDuty duty = dutiesByDate.get(dutyDate);
+                boolean hold = duty != null && duty.isHold();
+                String assignment = "Unassigned";
+                if (hold) {
+                    assignment = "Hold";
+                } else if (duty != null && duty.getEmployee() != null) {
+                    String employeeName = duty.getEmployee().getFullName();
+                    assignment = employeeName == null || employeeName.isBlank() ? "Name unavailable" : employeeName;
+                }
+                Map<String, Object> rosterRow = new LinkedHashMap<String, Object>();
+                rosterRow.put("date", ROSTER_DATE_FORMAT.format(dutyDate));
+                rosterRow.put("day", dutyDate.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+                rosterRow.put("assignment", assignment);
+                rosterRow.put("hold", hold);
+                patientRosterRows.add(rosterRow);
+            }
+            Map<String, Object> rosterGroup = new LinkedHashMap<String, Object>();
+            rosterGroup.put("patientId", patient.getId());
+            rosterGroup.put("patientName", patient.getPatientName());
+            rosterGroup.put("days", patientRosterRows);
+            rosterGroups.add(rosterGroup);
             java.math.BigDecimal rate = patient.getCharges() == null ? java.math.BigDecimal.ZERO : patient.getCharges();
             java.math.BigDecimal amount = rate.multiply(java.math.BigDecimal.valueOf(billableDays)).setScale(2, java.math.RoundingMode.HALF_UP);
             grandTotal = grandTotal.add(amount);
@@ -136,6 +173,7 @@ public class VendorController {
         model.addAttribute("previousMonth", invoiceMonth.minusMonths(1));
         model.addAttribute("nextMonth", invoiceMonth.plusMonths(1));
         model.addAttribute("invoiceRows", invoiceRows);
+        model.addAttribute("rosterGroups", rosterGroups);
         model.addAttribute("grandTotal", grandTotal);
         return "vendors/profile";
     }
