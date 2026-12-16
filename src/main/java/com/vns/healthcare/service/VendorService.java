@@ -20,9 +20,7 @@ public class VendorService {
 
     @Transactional
     public Vendor create(String vendorName, String emailId, String address, String mobileNo, MultipartFile document) throws IOException {
-        if (vendorName == null || vendorName.trim().isEmpty()) {
-            throw new IllegalArgumentException("Vendor name is required.");
-        }
+        validateVendorDetails(vendorName, emailId, address, mobileNo);
         Vendor vendor = new Vendor();
         vendor.setVendorName(vendorName.trim());
         vendor.setEmailId(blankToNull(emailId));
@@ -40,9 +38,7 @@ public class VendorService {
     public Vendor update(Long id, String vendorName, String emailId, String address, String mobileNo, MultipartFile document) throws IOException {
         Vendor vendor = vendorRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Vendor not found."));
-        if (vendorName == null || vendorName.trim().isEmpty()) {
-            throw new IllegalArgumentException("Vendor name is required.");
-        }
+        validateVendorDetails(vendorName, emailId, address, mobileNo);
         vendor.setVendorName(vendorName.trim());
         vendor.setEmailId(blankToNull(emailId));
         vendor.setAddress(blankToNull(address));
@@ -53,6 +49,24 @@ public class VendorService {
             vendor.setDocumentData(document.getBytes());
         }
         return vendorRepository.save(vendor);
+    }
+
+    private void validateVendorDetails(String vendorName, String emailId, String address, String mobileNo) {
+        if (vendorName == null || vendorName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Vendor name is required.");
+        }
+        if (emailId == null || emailId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Email ID is required.");
+        }
+        if (!emailId.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new IllegalArgumentException("Enter a valid email ID.");
+        }
+        if (address == null || address.trim().isEmpty()) {
+            throw new IllegalArgumentException("Address is required.");
+        }
+        if (mobileNo == null || !mobileNo.trim().matches("[0-9]{10}")) {
+            throw new IllegalArgumentException("Enter a valid 10-digit mobile number.");
+        }
     }
 
     @Transactional
