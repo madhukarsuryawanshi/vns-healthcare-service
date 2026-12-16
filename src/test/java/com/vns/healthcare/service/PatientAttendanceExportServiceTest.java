@@ -78,9 +78,11 @@ class PatientAttendanceExportServiceTest {
             assertEquals(BorderStyle.THIN, sheet.getRow(2).getCell(0).getCellStyle().getBorderBottom());
             assertEquals("", sheet.getRow(2).getCell(0).getStringCellValue());
             assertEquals("", sheet.getRow(2).getCell(1).getStringCellValue());
-            assertEquals(2, sheet.getNumMergedRegions());
+            assertEquals(4, sheet.getNumMergedRegions());
             assertEquals(new CellRangeAddress(1, 2, 0, 0), sheet.getMergedRegion(0));
             assertEquals(new CellRangeAddress(1, 2, 1, 1), sheet.getMergedRegion(1));
+            assertEquals(new CellRangeAddress(1, 2, 4, 4), sheet.getMergedRegion(2));
+            assertEquals(new CellRangeAddress(1, 2, 5, 5), sheet.getMergedRegion(3));
             assertEquals(2, sheet.getPaneInformation().getVerticalSplitPosition());
             assertEquals(1, sheet.getPaneInformation().getHorizontalSplitPosition());
         }

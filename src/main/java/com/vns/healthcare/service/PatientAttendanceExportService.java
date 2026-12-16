@@ -79,6 +79,8 @@ public class PatientAttendanceExportService {
                 }
                 setCell(statusRow, 0, customer.getCustCode(), bodyStyle);
                 setCell(statusRow, 1, customer.getPatientName(), bodyStyle);
+                sheet.addMergedRegion(new CellRangeAddress(statusRowIndex, employeeRowIndex, 0, 0));
+                sheet.addMergedRegion(new CellRangeAddress(statusRowIndex, employeeRowIndex, 1, 1));
 
                 for (int dayIndex = 0; dayIndex < monthDays.size(); dayIndex++) {
                     LocalDate day = monthDays.get(dayIndex);
@@ -90,6 +92,8 @@ public class PatientAttendanceExportService {
                     int columnIndex = dayIndex + 2;
                     if (duty.isHold()) {
                         setCell(statusRow, columnIndex, "HOLD", holdStyle);
+                        sheet.addMergedRegion(new CellRangeAddress(
+                                statusRowIndex, employeeRowIndex, columnIndex, columnIndex));
                         continue;
                     }
                     if (duty.getEmployee() == null) {
@@ -106,8 +110,6 @@ public class PatientAttendanceExportService {
                     setCell(statusRow, columnIndex, label, statusStyle);
                     setCell(employeeRow, columnIndex, duty.getEmployee().getFullName(), bodyStyle);
                 }
-                sheet.addMergedRegion(new CellRangeAddress(statusRowIndex, employeeRowIndex, 0, 0));
-                sheet.addMergedRegion(new CellRangeAddress(statusRowIndex, employeeRowIndex, 1, 1));
             }
 
             sheet.setColumnWidth(0, 16 * 256);
