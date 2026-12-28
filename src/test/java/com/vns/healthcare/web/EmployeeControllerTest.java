@@ -126,7 +126,7 @@ class EmployeeControllerTest {
 
         assertEquals(200, response.getStatusCode().value());
         assertEquals("application/pdf", response.getHeaders().getContentType().toString());
-        assertEquals("inline; filename=\"7_Anita_May_2026.pdf\"",
+        assertEquals("inline; filename=\"Anita_May-2026 · VNS Healthcare.pdf\"",
                 response.getHeaders().getFirst(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION));
         assertArrayEquals(new byte[]{1, 2, 3}, response.getBody());
     }

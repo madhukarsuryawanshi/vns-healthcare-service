@@ -622,14 +622,14 @@ public class EmployeeController {
         byte[] pdf = salarySlipPdfService.generate(employee, YearMonth.of(year, month),
                 salaryMonth.getStatus(), salaryMonth.getPayment());
         String employeeName = employee.getFullName() == null ? "employee"
-                : employee.getFullName().trim().replaceAll("[^A-Za-z0-9]+", "_")
-                .replaceAll("^_+|_+$", "");
+                : employee.getFullName().trim().replaceAll("[^A-Za-z0-9]+", " ")
+                .replaceAll("^\\s+|\\s+$", "");
         if (employeeName.isEmpty()) {
             employeeName = "employee";
         }
         String monthName = YearMonth.of(year, month).getMonth().getDisplayName(
                 java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
-        String filename = id + "_" + employeeName + "_" + monthName + "_" + year + ".pdf";
+        String filename = employeeName + "_" + monthName + "-" + year + " · VNS Healthcare.pdf";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
                 .contentType(MediaType.APPLICATION_PDF)
