@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS salary_payments (
     UNIQUE KEY uk_emp_salary_month (employee_id, pay_year, pay_month),
     CONSTRAINT fk_sal_employee FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
 );
+ALTER TABLE salary_payments ADD COLUMN IF NOT EXISTS advance_payment DECIMAL(12,2) NULL;
 
 -- Existing databases (Hibernate ddl-auto=update also adds these):
 -- ALTER TABLE employees ADD COLUMN salary DECIMAL(12,2) NULL;

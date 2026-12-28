@@ -3,6 +3,7 @@ package com.vns.healthcare.web;
 import com.vns.healthcare.domain.SalaryPayStatus;
 import com.vns.healthcare.entity.SalaryPayment;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 
 public class SalaryMonthView {
@@ -11,12 +12,19 @@ public class SalaryMonthView {
     private final SalaryPayStatus status;
     private final SalaryPayment payment;
     private final boolean currentMonth;
+    private final boolean beforeJoining;
 
     public SalaryMonthView(YearMonth month, SalaryPayStatus status, SalaryPayment payment, boolean currentMonth) {
+        this(month, status, payment, currentMonth, null);
+    }
+
+    public SalaryMonthView(YearMonth month, SalaryPayStatus status, SalaryPayment payment, boolean currentMonth,
+                           LocalDate joiningDate) {
         this.month = month;
         this.status = status;
         this.payment = payment;
         this.currentMonth = currentMonth;
+        this.beforeJoining = joiningDate != null && month.isBefore(YearMonth.from(joiningDate));
     }
 
     public YearMonth getMonth() {
@@ -50,6 +58,10 @@ public class SalaryMonthView {
 
     public boolean isCurrentMonth() {
         return currentMonth;
+    }
+
+    public boolean isBeforeJoining() {
+        return beforeJoining;
     }
 
     public boolean isPaid() {

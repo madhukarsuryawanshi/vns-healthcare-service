@@ -301,12 +301,58 @@
                         return;
                     }
                     form.dataset.bound = 'true';
+                    var select = form.querySelector('select[name="status"]');
+                    var paidOnInput = form.querySelector('input[name="paidOn"]');
+                    var notesInput = form.querySelector('textarea[name="notes"]');
+                    var editor = form.querySelector('[data-salary-editor]');
+                    var editButton = form.querySelector('[data-salary-edit]');
+                    var submitButton = form.querySelector('[data-salary-save]');
+                    var relatedControls = form.id
+                        ? Array.prototype.slice.call(document.querySelectorAll('[form="' + form.id + '"]'))
+                        : [];
+                    function setEditing(editing) {
+                        if (editor) editor.style.display = editing ? 'flex' : 'none';
+                        [select, paidOnInput, notesInput].concat(relatedControls).forEach(function (control) {
+                            if (control) control.disabled = !editing;
+                        });
+                        if (editButton) editButton.style.display = 'inline-block';
+                        if (submitButton) {
+                            submitButton.disabled = !editing;
+                            submitButton.style.display = 'inline-block';
+                        }
+                        updatePaidOnRequirement();
+                    }
+                    function updatePaidOnRequirement() {
+                        if (!select || !paidOnInput) return;
+                        var isPaid = select.value.toUpperCase() === 'PAID';
+                        paidOnInput.required = !paidOnInput.disabled && isPaid;
+                        paidOnInput.setCustomValidity(isPaid && !paidOnInput.value
+                            ? 'Please select the Paid on date before saving.'
+                            : '');
+                    }
+                    if (editButton) {
+                        editButton.addEventListener('click', function () {
+                            setEditing(true);
+                        });
+                    }
+                    if (select) select.addEventListener('change', updatePaidOnRequirement);
+                    if (paidOnInput) {
+                        paidOnInput.addEventListener('input', updatePaidOnRequirement);
+                        paidOnInput.addEventListener('change', updatePaidOnRequirement);
+                    }
+                    setEditing(false);
                     form.addEventListener('submit', function (event) {
                         event.preventDefault();
-                        var submitButton = form.querySelector('button[type="submit"]');
-                        var select = form.querySelector('select[name="status"]');
                         if (submitButton) {
                             submitButton.disabled = true;
+                        }
+                        if (select && select.value.toUpperCase() === 'PAID' && (!paidOnInput || !paidOnInput.value)) {
+                            if (paidOnInput) {
+                                paidOnInput.focus();
+                                paidOnInput.reportValidity();
+                            }
+                            if (submitButton) submitButton.disabled = false;
+                            return;
                         }
                         var formData = new FormData(form);
                         if (select && formData.has('status')) {
@@ -334,6 +380,9 @@
                                     }
                                 });
                                 bindSalaryStatusForms();
+                                if (window.bindPreviewLinks) {
+                                    window.bindPreviewLinks();
+                                }
                             }
                         }).catch(function () {
                             form.submit();
@@ -364,6 +413,9 @@
                         }
                         root.innerHTML = html;
                         bindSalaryStatusForms();
+                        if (window.bindPreviewLinks) {
+                            window.bindPreviewLinks();
+                        }
                     })
                     .catch(function () {
                         activeSalaryLoad = false;

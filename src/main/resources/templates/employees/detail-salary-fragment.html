@@ -13,7 +13,9 @@
            <th>Month</th>
            <th>Status</th>
            <th>Paid on</th>
-           <th></th>
+           <th>Advance Payment</th>
+           <th>Salary Slip</th>
+           <th>Action</th>
        </tr>
        </thead>
        <tbody>
@@ -23,29 +25,60 @@
                <span class="badge muted" th:if="${m.currentMonth}">This month</span>
            </td>
            <td>
-               <span class="badge muted" th:if="${m.status == null}">—</span>
-               <span class="badge ok" th:if="${m.paid}">Paid</span>
-               <span class="badge warn" th:if="${m.inProgress}">In progress</span>
-               <span class="badge coral" th:if="${m.unpaid}">Unpaid</span>
+               <span th:if="${m.beforeJoining}">_</span>
+               <span class="badge muted" th:if="${!m.beforeJoining and m.status == null}">—</span>
+               <span class="badge ok" th:if="${!m.beforeJoining and m.paid}">Paid</span>
+               <span class="badge warn" th:if="${!m.beforeJoining and m.inProgress}">In progress</span>
+               <span class="badge coral" th:if="${!m.beforeJoining and m.unpaid}">Unpaid</span>
            </td>
-           <td th:text="${m.payment != null and m.payment.paidOn != null} ? ${#temporals.format(m.payment.paidOn, 'dd MMM yyyy')} : '—'">—</td>
            <td>
-               <form th:if="${canWriteEmployees and m.status != null}" th:action="@{/employees/{id}/salary(id=${employee.id})}" method="post" class="search salary-status-form" style="margin:0; display:flex; flex-direction:column; gap:6px; align-items:flex-start; width:170px" data-salary-status-form>
+               <span th:if="${m.beforeJoining}">_</span>
+               <span th:unless="${m.beforeJoining}"
+                     th:text="${m.payment != null and m.payment.paidOn != null} ? ${#temporals.format(m.payment.paidOn, 'dd MMM yyyy')} : '—'">—</span>
+           </td>
+           <td>
+               <span th:if="${m.beforeJoining}">_</span>
+               <input th:if="${!m.beforeJoining and canWriteEmployees and m.status != null}" type="number" name="advancePayment" min="0" step="0.01"
+                      th:value="${m.payment != null and m.payment.advancePayment != null} ? ${m.payment.advancePayment} : ''"
+                      disabled="disabled" placeholder="0.00" aria-label="Advance Payment"
+                      th:attr="form=|salary-status-form-${m.monthValue}|"
+                      style="max-width:130px;"/>
+               <span th:if="${!m.beforeJoining and !(canWriteEmployees and m.status != null)}"
+                     th:text="${m.payment != null and m.payment.advancePayment != null} ? ${#numbers.formatDecimal(m.payment.advancePayment, 1, 'COMMA', 2, 'POINT')} : '—'">—</span>
+           </td>
+           <td>
+               <span th:if="${m.beforeJoining}">_</span>
+               <a th:if="${!m.beforeJoining and m.paid}" class="btn ghost small" href="#"
+                  th:attr="data-preview-url=@{/employees/{id}/salary-slip.pdf(id=${employee.id},year=${salaryYear},month=${m.monthValue})}">
+                   View Salary Slip
+               </a>
+               <span th:if="${!m.beforeJoining and !m.paid}" class="sub"
+                     style="color:#b42318">Salary is Pending</span>
+           </td>
+           <td>
+               <span th:if="${m.beforeJoining}">_</span>
+               <form th:if="${!m.beforeJoining and canWriteEmployees and m.status != null}" th:action="@{/employees/{id}/salary(id=${employee.id})}" method="post" class="search salary-status-form" style="margin:0; display:flex; flex-direction:column; gap:6px; align-items:flex-start; width:170px" data-salary-status-form th:attr="id=|salary-status-form-${m.monthValue}|">
                    <input type="hidden" name="year" th:value="${salaryYear}"/>
                    <input type="hidden" name="month" th:value="${m.monthValue}"/>
                    <input type="hidden" name="anchor" value="salary-tab"/>
                    <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
-                   <select name="status" style="max-width:130px" th:disabled="${m.paid}">
-                       <option value="PAID" th:selected="${m.paid}">Paid</option>
-                       <option value="IN_PROGRESS" th:selected="${m.inProgress}">In progress</option>
-                       <option value="UNPAID" th:selected="${m.unpaid}">Unpaid</option>
-                   </select>
-                   <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
-                       <input type="date" name="paidOn" style="max-width:130px; width:100%" th:disabled="${m.paid}" th:value="${m.payment != null and m.payment.paidOn != null} ? ${#temporals.format(m.payment.paidOn, 'yyyy-MM-dd')} : ''" data-paid-on-input required="required"/>
+                   <div data-salary-editor style="display:none; flex-direction:column; gap:6px; width:100%">
+                       <select name="status" style="max-width:130px" disabled="disabled">
+                           <option value="PAID" th:selected="${m.paid}">Paid</option>
+                           <option value="IN_PROGRESS" th:selected="${m.inProgress}">In progress</option>
+                           <option value="UNPAID" th:selected="${m.unpaid}">Unpaid</option>
+                       </select>
+                       <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
+                           <input type="date" name="paidOn" style="max-width:130px; width:100%" disabled="disabled" th:value="${m.payment != null and m.payment.paidOn != null} ? ${#temporals.format(m.payment.paidOn, 'yyyy-MM-dd')} : ''" data-paid-on-input/>
+                       </div>
+                       <textarea name="notes" rows="2" placeholder="Salary comment" style="resize:vertical; width:100%" disabled="disabled" th:text="${m.payment != null} ? ${m.payment.notes} : ''"></textarea>
                    </div>
-                   <textarea name="notes" rows="2" placeholder="Salary comment" style="resize:vertical; width:100%" th:disabled="${m.paid}" th:text="${m.payment != null} ? ${m.payment.notes} : ''"></textarea>
-                   <button class="btn secondary" type="submit" th:disabled="${m.paid}">Save</button>
+                   <div style="display:flex; align-items:center; gap:6px">
+                       <button class="btn ghost" type="button" data-salary-edit>Edit</button>
+                       <button class="btn secondary" type="submit" data-salary-save disabled="disabled">Save</button>
+                   </div>
                </form>
+               <span th:if="${!m.beforeJoining and (!canWriteEmployees or m.status == null)}">—</span>
            </td>
        </tr>
        </tbody>
@@ -58,6 +91,11 @@
                var select = form.querySelector('select[name="status"]');
                var paidOnInput = form.querySelector('input[name="paidOn"]');
                var submitBtn = form.querySelector('button[type="submit"]');
+               var editBtn = form.querySelector('[data-salary-edit]');
+               var editor = form.querySelector('[data-salary-editor]');
+               var relatedControls = form.id
+                   ? Array.prototype.slice.call(document.querySelectorAll('[form="' + form.id + '"]'))
+                   : [];
                if (!select || !paidOnInput) return;
 
                var hiddenStatus = form.querySelector('input[data-status-hidden]');
@@ -74,12 +112,27 @@
                }
                hiddenStatus.value = select.value;
 
+               function setEditing(editing) {
+                   var locked = form.dataset.salaryLocked === 'true';
+                   if (editor) editor.style.display = editing && !locked ? 'flex' : 'none';
+                   [select, paidOnInput, form.querySelector('textarea[name="notes"]')]
+                       .concat(relatedControls)
+                       .forEach(function (control) {
+                           if (control) control.disabled = !editing || locked;
+                       });
+                   if (editBtn) editBtn.style.display = locked ? 'none' : 'inline-block';
+                   if (submitBtn) {
+                       submitBtn.disabled = !editing || locked;
+                       submitBtn.style.display = locked ? 'none' : 'inline-block';
+                   }
+                   update();
+               }
+
                function update() {
                    hiddenStatus.value = select.value;
-                   if (submitBtn) submitBtn.disabled = false;
                    if (paidOnInput) {
                        var isPaid = ('' + select.value).toUpperCase() === 'PAID';
-                       paidOnInput.required = isPaid;
+                       paidOnInput.required = !paidOnInput.disabled && isPaid;
                        if (isPaid && !paidOnInput.value) {
                            paidOnInput.setCustomValidity('Please select the Paid on date before saving.');
                        } else {
@@ -91,6 +144,11 @@
                select.addEventListener('change', update);
                paidOnInput.addEventListener('input', update);
                paidOnInput.addEventListener('change', update);
+               if (editBtn) {
+                   editBtn.addEventListener('click', function () {
+                       setEditing(true);
+                   });
+               }
 
                form.addEventListener('submit', function (event) {
                    hiddenStatus.value = select.value;
@@ -149,4 +207,3 @@
        });
 </script>
 </div>
-
