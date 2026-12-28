@@ -51,6 +51,7 @@ public class AttendanceController {
     public String roster(@RequestParam(value = "date", required = false)
                          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                          @RequestParam(value = "status", required = false) String status,
+                         @RequestParam(value = "q", required = false) String query,
                          @RequestParam(value = "sort", required = false, defaultValue = "empCode") String sort,
                          @RequestParam(value = "dir", required = false, defaultValue = "asc") String dir,
                          @RequestParam(value = "page", required = false, defaultValue = "0") int page,
@@ -79,7 +80,10 @@ public class AttendanceController {
         }
         LocalDate monthStart = date.withDayOfMonth(1);
         int pageSize = Math.max(size, 1);
-        org.springframework.data.domain.Page<Employee> employeePage = employeeService.activeStaffPage(page, pageSize);
+        String employeeSearch = query == null ? "" : query.trim();
+        org.springframework.data.domain.Page<Employee> employeePage = employeeSearch.isEmpty()
+                ? employeeService.activeStaffPage(page, pageSize)
+                : employeeService.searchActiveStaffPage(employeeSearch, page, pageSize);
         List<Employee> employees = new ArrayList<>(employeePage.getContent());
         employees.sort(sortEmployees(sort, dir));
         Map<Long, Map<String, Attendance>> attendanceByEmployee = attendanceService.monthlyRoster(monthStart);
@@ -94,6 +98,7 @@ public class AttendanceController {
         model.addAttribute("page", "attendance");
         model.addAttribute("date", monthStart);
         model.addAttribute("status", status == null ? "" : status);
+        model.addAttribute("q", employeeSearch);
         model.addAttribute("autoAttendanceEnabled", attendanceAutoMarkService.isEnabled());
         model.addAttribute("sort", sort);
         model.addAttribute("dir", dir);

@@ -63,10 +63,15 @@
 
                     <div style="width:150px; flex-shrink:0;">
                         <div style="border:1px solid var(--line); border-radius:14px; background:#f8fafc; padding:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:160px;">
-                            <img th:if="${passportPhoto != null}"
-                                 th:src="@{/employees/{id}/documents/{docId}(id=${employee.id}, docId=${passportPhoto.id})}"
-                                 alt="Passport photo"
-                                 style="width:120px; height:150px; object-fit:cover; border-radius:10px; border:1px solid var(--line); background:#fff;"/>
+                            <a th:if="${passportPhoto != null}"
+                               href="#"
+                               th:attr="data-photo-preview-url=@{/employees/{id}/documents/{docId}(id=${employee.id}, docId=${passportPhoto.id})}"
+                               aria-label="Open passport photo preview"
+                               title="View photo">
+                                <img th:src="@{/employees/{id}/documents/{docId}(id=${employee.id}, docId=${passportPhoto.id})}"
+                                     alt="Passport photo"
+                                     style="width:120px; height:150px; object-fit:cover; border-radius:10px; border:1px solid var(--line); background:#fff; cursor:pointer;"/>
+                            </a>
                             <div th:unless="${passportPhoto != null}"
                                  style="width:120px; height:150px; border:1px dashed var(--line); border-radius:10px; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; text-align:center; background:#fff;">
                                 No photo
@@ -176,8 +181,65 @@
         </div>
     </div>
 
+    <div id="employee-photo-preview-modal" class="modal-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Passport photo preview">
+        <div class="modal-backdrop" data-photo-preview-close></div>
+        <div style="position:relative; z-index:1; display:flex; align-items:center; justify-content:center; width:fit-content; height:fit-content; max-width:94vw; max-height:94vh;">
+            <button type="button" class="modal-close" data-photo-preview-close aria-label="Close photo preview" style="position:absolute; right:8px; top:8px; z-index:2; background:rgba(15,23,42,0.72); color:#fff;">&times;</button>
+            <img id="employee-photo-preview-image" alt="Passport photo"
+                 style="display:block; width:auto; height:auto; max-width:92vw; max-height:92vh; object-fit:contain; border-radius:10px; background:#fff; box-shadow:0 22px 60px rgba(15,23,42,0.4);"/>
+        </div>
+    </div>
+
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            var photoModal = document.getElementById('employee-photo-preview-modal');
+            var photoImage = document.getElementById('employee-photo-preview-image');
+            var previousBodyOverflow = '';
+
+            function closePhotoPreview() {
+                if (!photoModal) {
+                    return;
+                }
+                photoModal.classList.remove('visible');
+                photoModal.setAttribute('aria-hidden', 'true');
+                if (photoImage) {
+                    photoImage.removeAttribute('src');
+                }
+                document.body.style.overflow = previousBodyOverflow;
+            }
+
+            function bindPhotoPreviewLinks() {
+                document.querySelectorAll('[data-photo-preview-url]').forEach(function (link) {
+                    if (link.dataset.photoPreviewBound === 'true') {
+                        return;
+                    }
+                    link.dataset.photoPreviewBound = 'true';
+                    link.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        if (!photoModal || !photoImage) {
+                            return;
+                        }
+                        photoImage.src = link.getAttribute('data-photo-preview-url');
+                        photoModal.classList.add('visible');
+                        photoModal.setAttribute('aria-hidden', 'false');
+                        previousBodyOverflow = document.body.style.overflow;
+                        document.body.style.overflow = 'hidden';
+                    });
+                });
+            }
+
+            bindPhotoPreviewLinks();
+            if (photoModal) {
+                photoModal.querySelectorAll('[data-photo-preview-close]').forEach(function (element) {
+                    element.addEventListener('click', closePhotoPreview);
+                });
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape' && photoModal.classList.contains('visible')) {
+                        closePhotoPreview();
+                    }
+                });
+            }
+
             function bindAjaxUploadForms() {
                 document.querySelectorAll('.ajax-upload-form').forEach(function (form) {
                     if (form.dataset.bound === 'true') {
@@ -212,6 +274,7 @@
                             if (replacement && currentPanel) {
                                 currentPanel.innerHTML = replacement.innerHTML;
                             }
+                            bindPhotoPreviewLinks();
                             if (window.bindPreviewLinks) {
                                 window.bindPreviewLinks();
                             }
@@ -238,12 +301,58 @@
                         return;
                     }
                     form.dataset.bound = 'true';
+                    var select = form.querySelector('select[name="status"]');
+                    var paidOnInput = form.querySelector('input[name="paidOn"]');
+                    var notesInput = form.querySelector('textarea[name="notes"]');
+                    var editor = form.querySelector('[data-salary-editor]');
+                    var editButton = form.querySelector('[data-salary-edit]');
+                    var submitButton = form.querySelector('[data-salary-save]');
+                    var relatedControls = form.id
+                        ? Array.prototype.slice.call(document.querySelectorAll('[form="' + form.id + '"]'))
+                        : [];
+                    function setEditing(editing) {
+                        if (editor) editor.style.display = editing ? 'flex' : 'none';
+                        [select, paidOnInput, notesInput].concat(relatedControls).forEach(function (control) {
+                            if (control) control.disabled = !editing;
+                        });
+                        if (editButton) editButton.style.display = 'inline-block';
+                        if (submitButton) {
+                            submitButton.disabled = !editing;
+                            submitButton.style.display = 'inline-block';
+                        }
+                        updatePaidOnRequirement();
+                    }
+                    function updatePaidOnRequirement() {
+                        if (!select || !paidOnInput) return;
+                        var isPaid = select.value.toUpperCase() === 'PAID';
+                        paidOnInput.required = !paidOnInput.disabled && isPaid;
+                        paidOnInput.setCustomValidity(isPaid && !paidOnInput.value
+                            ? 'Please select the Paid on date before saving.'
+                            : '');
+                    }
+                    if (editButton) {
+                        editButton.addEventListener('click', function () {
+                            setEditing(true);
+                        });
+                    }
+                    if (select) select.addEventListener('change', updatePaidOnRequirement);
+                    if (paidOnInput) {
+                        paidOnInput.addEventListener('input', updatePaidOnRequirement);
+                        paidOnInput.addEventListener('change', updatePaidOnRequirement);
+                    }
+                    setEditing(false);
                     form.addEventListener('submit', function (event) {
                         event.preventDefault();
-                        var submitButton = form.querySelector('button[type="submit"]');
-                        var select = form.querySelector('select[name="status"]');
                         if (submitButton) {
                             submitButton.disabled = true;
+                        }
+                        if (select && select.value.toUpperCase() === 'PAID' && (!paidOnInput || !paidOnInput.value)) {
+                            if (paidOnInput) {
+                                paidOnInput.focus();
+                                paidOnInput.reportValidity();
+                            }
+                            if (submitButton) submitButton.disabled = false;
+                            return;
                         }
                         var formData = new FormData(form);
                         if (select && formData.has('status')) {
@@ -271,6 +380,9 @@
                                     }
                                 });
                                 bindSalaryStatusForms();
+                                if (window.bindPreviewLinks) {
+                                    window.bindPreviewLinks();
+                                }
                             }
                         }).catch(function () {
                             form.submit();
@@ -301,6 +413,9 @@
                         }
                         root.innerHTML = html;
                         bindSalaryStatusForms();
+                        if (window.bindPreviewLinks) {
+                            window.bindPreviewLinks();
+                        }
                     })
                     .catch(function () {
                         activeSalaryLoad = false;

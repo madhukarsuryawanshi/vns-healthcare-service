@@ -9,6 +9,7 @@ import com.vns.healthcare.service.EmployeeBrochurePdfService;
 import com.vns.healthcare.service.EmployeeService;
 import com.vns.healthcare.service.FileStorageService;
 import com.vns.healthcare.service.SalaryPaymentService;
+import com.vns.healthcare.service.SalarySlipPdfService;
 import com.vns.healthcare.service.WhatsAppBusinessService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +60,7 @@ public class EmployeeController {
     private final EmployeeService employeeService;
     private final FileStorageService fileStorageService;
     private final SalaryPaymentService salaryPaymentService;
+    private final SalarySlipPdfService salarySlipPdfService;
     private final EmployeeBrochurePdfService employeeBrochurePdfService;
     private final WhatsAppBusinessService whatsAppBusinessService;
     private final com.vns.healthcare.security.UserActivityService userActivityService;
@@ -67,12 +69,14 @@ public class EmployeeController {
     public EmployeeController(EmployeeService employeeService,
                               FileStorageService fileStorageService,
                               SalaryPaymentService salaryPaymentService,
+                              SalarySlipPdfService salarySlipPdfService,
                               EmployeeBrochurePdfService employeeBrochurePdfService,
                               WhatsAppBusinessService whatsAppBusinessService,
                               com.vns.healthcare.security.UserActivityService userActivityService) {
         this.employeeService = employeeService;
         this.fileStorageService = fileStorageService;
         this.salaryPaymentService = salaryPaymentService;
+        this.salarySlipPdfService = salarySlipPdfService;
         this.employeeBrochurePdfService = employeeBrochurePdfService;
         this.whatsAppBusinessService = whatsAppBusinessService;
         this.userActivityService = userActivityService;
@@ -565,12 +569,13 @@ public class EmployeeController {
                              @RequestParam SalaryPayStatus status,
                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paidOn,
                              @RequestParam(required = false) String notes,
+                             @RequestParam(required = false) java.math.BigDecimal advancePayment,
                              @RequestParam(required = false) String anchor,
                              @RequestHeader(value = "X-Requested-With", required = false) String requestedWith,
                              Model model,
                              RedirectAttributes redirectAttributes) {
         try {
-            salaryPaymentService.mark(id, year, month, status, paidOn, notes);
+            salaryPaymentService.mark(id, year, month, status, paidOn, notes, advancePayment);
             Employee employee = employeeService.get(id);
             userActivityService.logCurrentUser("UPDATE", "SALARY", id,
                     "Updated salary status for " + employee.getEmpCode() + " - " + employee.getFullName() + " for " + year + "/" + month + " to " + status);
@@ -592,6 +597,43 @@ public class EmployeeController {
             redirect += "#" + anchor.trim();
         }
         return redirect;
+    }
+
+    @PreAuthorize("hasAuthority('employees:read') or hasAuthority('employees:write') or hasRole('ADMIN')")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @GetMapping("/{id:\\d+}/salary-slip.pdf")
+    public ResponseEntity<byte[]> salarySlip(@PathVariable Long id,
+                                             @RequestParam int year,
+                                             @RequestParam int month) {
+        if (month < 1 || month > 12) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid salary month");
+        }
+        Employee employee = employeeService.get(id);
+        SalaryMonthView salaryMonth = salaryPaymentService.monthsForEmployee(employee, year).stream()
+                .filter(row -> row.getMonthValue() == month)
+                .findFirst()
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Salary month not found"));
+        if (!salaryMonth.isPaid()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Salary is Pending");
+        }
+        byte[] pdf = salarySlipPdfService.generate(employee, YearMonth.of(year, month),
+                salaryMonth.getStatus(), salaryMonth.getPayment());
+        String employeeName = employee.getFullName() == null ? "employee"
+                : employee.getFullName().trim().replaceAll("[^A-Za-z0-9]+", "_")
+                .replaceAll("^_+|_+$", "");
+        if (employeeName.isEmpty()) {
+            employeeName = "employee";
+        }
+        String monthName = YearMonth.of(year, month).getMonth().getDisplayName(
+                java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
+        String filename = id + "_" + employeeName + "_" + monthName + "_" + year + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 
     @PreAuthorize("hasAuthority('employees:write') or hasRole('ADMIN')")
@@ -810,4 +852,3 @@ public class EmployeeController {
         return form;
     }
 }
-

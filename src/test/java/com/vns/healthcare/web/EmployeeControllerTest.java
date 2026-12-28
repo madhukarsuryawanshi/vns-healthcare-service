@@ -7,6 +7,7 @@ import com.vns.healthcare.service.EmployeeBrochurePdfService;
 import com.vns.healthcare.service.EmployeeService;
 import com.vns.healthcare.service.FileStorageService;
 import com.vns.healthcare.service.SalaryPaymentService;
+import com.vns.healthcare.service.SalarySlipPdfService;
 import com.vns.healthcare.service.WhatsAppBusinessService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -39,6 +42,9 @@ class EmployeeControllerTest {
     private SalaryPaymentService salaryPaymentService;
 
     @Mock
+    private SalarySlipPdfService salarySlipPdfService;
+
+    @Mock
     private EmployeeBrochurePdfService employeeBrochurePdfService;
 
     @Mock
@@ -51,7 +57,7 @@ class EmployeeControllerTest {
 
     @BeforeEach
     void setUp() {
-        controller = new EmployeeController(employeeService, fileStorageService, salaryPaymentService,
+        controller = new EmployeeController(employeeService, fileStorageService, salaryPaymentService, salarySlipPdfService,
                 employeeBrochurePdfService, whatsAppBusinessService, userActivityService);
     }
 
@@ -97,5 +103,49 @@ class EmployeeControllerTest {
 
         assertEquals("employees/list", view);
         assertEquals(1, ((List<Employee>) model.getAttribute("employees")).size());
+    }
+
+    @Test
+    void salarySlip_returnsMonthlyPdfAttachment() {
+        Employee employee = new Employee();
+        employee.setId(7L);
+        employee.setEmpCode("EMP-1007");
+        employee.setFullName("Anita");
+        com.vns.healthcare.entity.SalaryPayment payment = new com.vns.healthcare.entity.SalaryPayment();
+        payment.setPayYear(2026);
+        payment.setPayMonth(5);
+        payment.setStatus(com.vns.healthcare.domain.SalaryPayStatus.PAID);
+        com.vns.healthcare.web.SalaryMonthView monthView = new com.vns.healthcare.web.SalaryMonthView(
+                java.time.YearMonth.of(2026, 5), com.vns.healthcare.domain.SalaryPayStatus.PAID, payment, false);
+        when(employeeService.get(7L)).thenReturn(employee);
+        when(salaryPaymentService.monthsForEmployee(employee, 2026)).thenReturn(List.of(monthView));
+        when(salarySlipPdfService.generate(employee, java.time.YearMonth.of(2026, 5),
+                com.vns.healthcare.domain.SalaryPayStatus.PAID, payment)).thenReturn(new byte[]{1, 2, 3});
+
+        var response = controller.salarySlip(7L, 2026, 5);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("application/pdf", response.getHeaders().getContentType().toString());
+        assertEquals("inline; filename=\"7_Anita_May_2026.pdf\"",
+                response.getHeaders().getFirst(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION));
+        assertArrayEquals(new byte[]{1, 2, 3}, response.getBody());
+    }
+
+    @Test
+    void salarySlip_rejectsUnpaidMonthWithPaymentMessage() {
+        Employee employee = new Employee();
+        employee.setId(7L);
+        employee.setEmpCode("EMP-1007");
+        employee.setFullName("Anita");
+        com.vns.healthcare.web.SalaryMonthView monthView = new com.vns.healthcare.web.SalaryMonthView(
+                java.time.YearMonth.of(2026, 12), com.vns.healthcare.domain.SalaryPayStatus.UNPAID, null, false);
+        when(employeeService.get(7L)).thenReturn(employee);
+        when(salaryPaymentService.monthsForEmployee(employee, 2026)).thenReturn(List.of(monthView));
+
+        org.springframework.web.server.ResponseStatusException exception = assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> controller.salarySlip(7L, 2026, 12));
+
+        assertEquals("Salary is Pending", exception.getReason());
     }
 }

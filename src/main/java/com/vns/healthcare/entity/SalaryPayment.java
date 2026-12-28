@@ -48,6 +48,9 @@ public class SalaryPayment extends AuditableEntity {
     @Column(precision = 12, scale = 2)
     private BigDecimal amount;
 
+    @Column(name = "advance_payment", precision = 12, scale = 2)
+    private BigDecimal advancePayment;
+
     @Column(name = "paid_on")
     private LocalDate paidOn;
 
@@ -106,6 +109,14 @@ public class SalaryPayment extends AuditableEntity {
         this.amount = amount;
     }
 
+    public BigDecimal getAdvancePayment() {
+        return advancePayment;
+    }
+
+    public void setAdvancePayment(BigDecimal advancePayment) {
+        this.advancePayment = advancePayment;
+    }
+
     public LocalDate getPaidOn() {
         return paidOn;
     }
@@ -122,4 +133,3 @@ public class SalaryPayment extends AuditableEntity {
         this.notes = notes;
     }
 }
-

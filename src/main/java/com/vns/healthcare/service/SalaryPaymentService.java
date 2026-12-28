@@ -11,6 +11,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -40,7 +41,8 @@ public class SalaryPaymentService {
         for (int m = 1; m <= 12; m++) {
             YearMonth ym = YearMonth.of(year, m);
             SalaryPayment payment = byMonth.get(m);
-            months.add(new SalaryMonthView(ym, resolveStatus(employee, ym, payment, now), payment, ym.equals(now)));
+            months.add(new SalaryMonthView(ym, resolveStatus(employee, ym, payment, now), payment, ym.equals(now),
+                    employee.getJoiningDate()));
         }
         return months;
     }
@@ -84,7 +86,8 @@ public class SalaryPaymentService {
             for (int m = 1; m <= 12; m++) {
                 YearMonth ym = YearMonth.of(year, m);
                 SalaryPayment payment = byMonth == null ? null : byMonth.get(m);
-                views.add(new SalaryMonthView(ym, resolveStatus(employee, ym, payment, now), payment, ym.equals(now)));
+                views.add(new SalaryMonthView(ym, resolveStatus(employee, ym, payment, now), payment, ym.equals(now),
+                        employee.getJoiningDate()));
             }
             rows.put(detachEmployeeForCache(employee), views);
         }
@@ -94,22 +97,33 @@ public class SalaryPaymentService {
     @Transactional
     @CacheEvict(value = {"salary-register", "dashboard-stats"}, allEntries = true)
     public void mark(Long employeeId, int year, int month, SalaryPayStatus status, LocalDate paidOn, String notes) {
+        BigDecimal existingAdvance = paymentRepository
+                .findByEmployeeIdAndPayYearAndPayMonth(employeeId, year, month)
+                .map(SalaryPayment::getAdvancePayment)
+                .orElse(null);
+        mark(employeeId, year, month, status, paidOn, notes, existingAdvance);
+    }
+
+    @Transactional
+    @CacheEvict(value = {"salary-register", "dashboard-stats"}, allEntries = true)
+    public void mark(Long employeeId, int year, int month, SalaryPayStatus status, LocalDate paidOn, String notes,
+                     BigDecimal advancePayment) {
         if (month < 1 || month > 12) {
             throw new BusinessException("Invalid month");
+        }
+        if (advancePayment != null && advancePayment.signum() < 0) {
+            throw new BusinessException("Advance payment cannot be negative");
         }
         Employee employee = employeeService.get(employeeId);
         SalaryPayment payment = paymentRepository
                 .findByEmployeeIdAndPayYearAndPayMonth(employeeId, year, month)
                 .orElse(new SalaryPayment());
-        // Prevent modifications once a salary is marked PAID
-        if (payment.getId() != null && payment.getStatus() == SalaryPayStatus.PAID) {
-            throw new BusinessException("Salary for the selected month is already PAID and cannot be modified.");
-        }
         payment.setEmployee(employee);
         payment.setPayYear(year);
         payment.setPayMonth(month);
         payment.setStatus(status);
         payment.setNotes(blankToNull(notes));
+        payment.setAdvancePayment(advancePayment);
         if (status == SalaryPayStatus.PAID) {
             LocalDate effectivePaidOn = paidOn != null ? paidOn : LocalDate.now();
             payment.setPaidOn(effectivePaidOn);

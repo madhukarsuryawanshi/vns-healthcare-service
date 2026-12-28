@@ -40,12 +40,38 @@
     <div class="grid-2">
         <div class="panel">
             <h3>Recent staff</h3>
-            <p class="empty">Recent staff is disabled.</p>
+            <table class="recent-dashboard-table" th:if="${!recentEmployees.isEmpty()}">
+                <thead><tr><th>Employee</th><th>Mobile</th><th>Status</th></tr></thead>
+                <tbody>
+                <tr th:each="employee : ${recentEmployees}">
+                    <td><a th:href="@{/employees/{id}(id=${employee.id})}" th:text="${employee.fullName}">Employee</a></td>
+                    <td th:text="${employee.mobileNo}">Mobile</td>
+                    <td th:text="${employee.status}">ACTIVE</td>
+                </tr>
+                </tbody>
+            </table>
+            <p class="empty" th:if="${recentEmployees.isEmpty()}">No employees added yet.</p>
         </div>
         <div class="panel">
             <h3>Recent leads</h3>
-            <p class="empty">Recent leads is disabled.</p>
+            <table class="recent-dashboard-table" th:if="${!recentCustomers.isEmpty()}">
+                <thead><tr><th>Patient</th><th>Mobile</th><th>Status</th></tr></thead>
+                <tbody>
+                <tr th:each="customer : ${recentCustomers}">
+                    <td><a th:href="@{/customers/{id}(id=${customer.id})}" th:text="${customer.patientName}">Patient</a></td>
+                    <td th:text="${customer.mobileNo}">Mobile</td>
+                    <td th:text="${customer.status}">NEW</td>
+                </tr>
+                </tbody>
+            </table>
+            <p class="empty" th:if="${recentCustomers.isEmpty()}">No patient leads added yet.</p>
         </div>
     </div>
+    <style>
+        .recent-dashboard-table thead th {
+            background: #e5e7eb;
+            color: #1f2937;
+        }
+    </style>
 </section>
 </html>

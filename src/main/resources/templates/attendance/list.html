@@ -33,6 +33,7 @@
                     </label>
                     <input type="hidden" name="page" value="0"/>
                     <input type="hidden" name="date" th:value="${date}"/>
+                    <input type="hidden" name="q" th:value="${q}"/>
                     <button class="btn" type="submit">Apply</button>
                 </form>
             </div>
@@ -42,12 +43,13 @@
 
             <div class="attendance-nav-block" style="display:flex; align-items:flex-end; gap:8px">
                 <form id="attendance-month-form" method="get" th:action="@{/attendance}" class="attendance-toolbar attendance-toolbar-nav">
-                    <a class="btn secondary" th:href="@{/attendance(date=${previousMonth}, page=0, size=${pageSize})}">← Prev</a>
+                    <a class="btn secondary" th:href="@{/attendance(date=${previousMonth}, page=0, size=${pageSize}, q=${q})}">← Prev</a>
                     <input type="date" name="date" th:value="${date}"/>
                     <button class="btn" type="submit">Show month</button>
                     <input type="hidden" name="page" value="0"/>
                     <input type="hidden" name="size" th:value="${pageSize}"/>
-                    <a class="btn secondary" th:href="@{/attendance(date=${nextMonth}, page=0, size=${pageSize})}">Next →</a>
+                    <input type="hidden" name="q" th:value="${q}"/>
+                    <a class="btn secondary" th:href="@{/attendance(date=${nextMonth}, page=0, size=${pageSize}, q=${q})}">Next →</a>
                 </form>
             </div>
         </div>
@@ -73,6 +75,14 @@
         </form>
     </div>
 
+    <form id="attendance-search-form" method="get" th:action="@{/attendance}" class="search attendance-search-inline" style="margin:0 0 16px;">
+        <label for="attendance-employee-search">SEARCH EMPLOYEE</label>
+        <input id="attendance-employee-search" type="search" name="q" th:value="${q}" placeholder="Employee name, ID, or mobile" aria-label="Search employee attendance"/>
+        <input type="hidden" name="date" th:value="${date}"/>
+        <input type="hidden" name="page" value="0"/>
+        <input type="hidden" name="size" th:value="${pageSize}"/>
+    </form>
+
     <div class="panel">
     <div th:if="${canReadAttendance}">
     <div class="attendance-summary" th:attr="data-summary-date=${selectedDay}" style="display:flex; gap:12px; align-items:center; margin-bottom:12px">
@@ -84,9 +94,9 @@
         <div><strong>Unmarked:</strong> <span id="summary-unmarked" th:text="${summary.unmarked}">0</span></div>
         <div style="margin-left:auto; color:var(--muted)}"><strong>Total:</strong> <span id="summary-total" th:text="${summary.total}">0</span></div>
     </div>
-    <div th:if="${!employees.isEmpty()}">
         <div class="attendance-panel">
-            <div id="attendance-results" class="data-table-shell attendance-table-shell">
+            <div id="attendance-results" class="data-table-shell attendance-table-shell" aria-live="polite">
+                <div th:if="${!employees.isEmpty()}">
                 <table class="attendance-table">
                 <thead>
                 <tr>
@@ -133,23 +143,23 @@
                 <div class="data-table-controls attendance-controls">
                     <div class="attendance-page-summary" th:text="|Showing ${#lists.size(employees) == 0 ? 0 : ((pageNumber * pageSize) + 1)}-${#lists.size(employees) == 0 ? 0 : ((pageNumber * pageSize) + #lists.size(employees))} of ${totalElements}|">Showing 0-0 of 0</div>
                     <div class="attendance-pagination" aria-label="Attendance pagination">
-                        <a th:if="${pageNumber > 0}" class="page-btn js-page-link" th:href="@{/attendance(date=${date}, page=${pageNumber - 1}, size=${pageSize})}">Prev</a>
+                        <a th:if="${pageNumber > 0}" class="page-btn js-page-link" th:href="@{/attendance(date=${date}, page=${pageNumber - 1}, size=${pageSize}, q=${q})}">Prev</a>
                         <th:block th:with="
                             currentPage=${pageNumber},
                             startPage=${totalPages <= 3 ? 0 : (currentPage <= 1 ? 0 : (currentPage >= totalPages - 2 ? totalPages - 3 : currentPage - 1))},
                             endPage=${totalPages <= 3 ? totalPages - 1 : (currentPage <= 1 ? 2 : (currentPage >= totalPages - 2 ? totalPages - 1 : currentPage + 1))}">
                             <span th:each="p : ${#numbers.sequence(startPage, endPage)}">
-                               <a th:if="${p == currentPage}" class="page-btn active js-page-link" th:href="@{/attendance(date=${date}, page=${p}, size=${pageSize})}" th:text="${p + 1}">1</a>
-                               <a th:if="${p != currentPage}" class="page-btn js-page-link" th:href="@{/attendance(date=${date}, page=${p}, size=${pageSize})}" th:text="${p + 1}">1</a>
+                               <a th:if="${p == currentPage}" class="page-btn active js-page-link" th:href="@{/attendance(date=${date}, page=${p}, size=${pageSize}, q=${q})}" th:text="${p + 1}">1</a>
+                               <a th:if="${p != currentPage}" class="page-btn js-page-link" th:href="@{/attendance(date=${date}, page=${p}, size=${pageSize}, q=${q})}" th:text="${p + 1}">1</a>
                             </span>
                         </th:block>
-                        <a th:if="${pageNumber + 1 < totalPages}" class="page-btn js-page-link" th:href="@{/attendance(date=${date}, page=${pageNumber + 1}, size=${pageSize})}">Next</a>
+                        <a th:if="${pageNumber + 1 < totalPages}" class="page-btn js-page-link" th:href="@{/attendance(date=${date}, page=${pageNumber + 1}, size=${pageSize}, q=${q})}">Next</a>
                     </div>
                 </div>
+                </div>
+                <p class="empty" th:if="${employees.isEmpty()}" th:text="${q != null and !q.isEmpty()} ? 'No employees match your search.' : 'Add active employees first, then mark attendance here.'">Add active employees first, then mark attendance here.</p>
             </div>
         </div>
-    </div>
-    <p class="empty" th:if="${employees.isEmpty()}">Add active employees first, then mark attendance here.</p>
     </div>
 </div>
 
@@ -394,27 +404,39 @@
             }
         });
 
-        function refreshAttendanceTable(url) {
+        var attendanceResultsRequest = 0;
+        function refreshAttendanceTable(url, replaceHistory) {
             var target = document.getElementById('attendance-results');
             if (!target) return;
+            var requestId = ++attendanceResultsRequest;
 
             fetch(url, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             })
-                .then(function (response) { return response.text(); })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('Unable to load attendance results');
+                    return response.text();
+                })
                 .then(function (html) {
+                    if (requestId !== attendanceResultsRequest) return;
                     var parser = new DOMParser();
                     var doc = parser.parseFromString(html, 'text/html');
                     var next = doc.querySelector('#attendance-results');
                     if (next) {
                         target.innerHTML = next.innerHTML;
                         if (window.history && window.history.pushState) {
-                            window.history.pushState({}, '', url);
+                            if (replaceHistory) {
+                                window.history.replaceState({}, '', url);
+                            } else {
+                                window.history.pushState({}, '', url);
+                            }
                         }
                     }
                 })
                 .catch(function () {
-                    window.location.href = url;
+                    if (requestId === attendanceResultsRequest) {
+                        window.location.href = url;
+                    }
                 });
         }
 
@@ -425,6 +447,29 @@
             event.preventDefault();
             refreshAttendanceTable(link.href);
         });
+
+        var searchForm = document.getElementById('attendance-search-form');
+        if (searchForm) {
+            var searchInput = searchForm.querySelector('input[name="q"]');
+            var searchTimer;
+            function submitAttendanceSearch(replaceHistory) {
+                var params = new URLSearchParams(new FormData(searchForm));
+                refreshAttendanceTable(searchForm.action + '?' + params.toString(), replaceHistory);
+            }
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    window.clearTimeout(searchTimer);
+                    searchTimer = window.setTimeout(function () {
+                        submitAttendanceSearch(true);
+                    }, 250);
+                });
+            }
+            searchForm.addEventListener('submit', function (event) {
+                event.preventDefault();
+                window.clearTimeout(searchTimer);
+                submitAttendanceSearch(true);
+            });
+        }
 
         var rowsForm = document.getElementById('attendance-rows-form');
         if (rowsForm) {

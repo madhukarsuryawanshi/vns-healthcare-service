@@ -7,7 +7,10 @@
             <h2 class="page-title">Employees</h2>
             <p class="sub">Search by name, mobile, Aadhar, or employee ID.</p>
         </div>
-        <a class="btn" th:if="${canWriteEmployees}" th:href="@{/employees/new}">Add employee</a>
+        <div class="actions" style="gap:8px; flex-wrap:wrap;">
+            <a class="btn ghost" th:if="${canReadAttendance}" th:href="@{/attendance}">Attendance</a>
+            <a class="btn" th:if="${canWriteEmployees}" th:href="@{/employees/new}">Add employee</a>
+        </div>
     </div>
 
     <style>
