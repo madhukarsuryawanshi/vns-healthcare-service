@@ -2,6 +2,7 @@ package com.vns.healthcare.service;
 
 import com.itextpdf.text.pdf.PdfReader;
 import com.itextpdf.text.pdf.parser.PdfTextExtractor;
+import com.vns.healthcare.entity.Attendance;
 import com.vns.healthcare.domain.SalaryPayStatus;
 import com.vns.healthcare.entity.Employee;
 import com.vns.healthcare.entity.SalaryPayment;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,6 +59,58 @@ class SalarySlipPdfServiceTest {
     }
 
     @Test
+    void generate_syncsPaidLopAndProRatedSalaryWithAttendance() throws Exception {
+        com.vns.healthcare.repository.AttendanceRepository repository =
+                org.mockito.Mockito.mock(com.vns.healthcare.repository.AttendanceRepository.class);
+        SalarySlipPdfService attendanceService = new SalarySlipPdfService(repository);
+
+        Employee employee = new Employee();
+        employee.setId(1155L);
+        employee.setEmpCode("EMP-1155");
+        employee.setFullName("Dinesh K");
+        employee.setJoiningDate(LocalDate.of(2026, 12, 13));
+        employee.setSalary(new BigDecimal("16000.00"));
+
+        java.util.ArrayList<Attendance> records = new java.util.ArrayList<>();
+        for (int day = 13; day <= 25; day++) {
+            Attendance attendance = new Attendance();
+            attendance.setAttendanceDate(LocalDate.of(2026, 12, day));
+            attendance.setStatus(com.vns.healthcare.domain.AttendanceStatus.PRESENT);
+            records.add(attendance);
+        }
+        Attendance halfDay = new Attendance();
+        halfDay.setAttendanceDate(LocalDate.of(2026, 12, 26));
+        halfDay.setStatus(com.vns.healthcare.domain.AttendanceStatus.HALF_DAY);
+        records.add(halfDay);
+        for (int day = 27; day <= 29; day++) {
+            Attendance attendance = new Attendance();
+            attendance.setAttendanceDate(LocalDate.of(2026, 12, day));
+            attendance.setStatus(com.vns.healthcare.domain.AttendanceStatus.ABSENT);
+            records.add(attendance);
+        }
+        org.mockito.Mockito.when(repository.findByEmployeeAndDateRange(
+                        1155L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+                .thenReturn(records);
+
+        SalaryPayment payment = new SalaryPayment();
+        payment.setAmount(new BigDecimal("16000.00"));
+
+        byte[] pdf = attendanceService.generate(employee, YearMonth.of(2026, 12),
+                SalaryPayStatus.PAID, payment);
+        PdfReader reader = new PdfReader(pdf);
+        String text = PdfTextExtractor.getTextFromPage(reader, 1);
+        reader.close();
+
+        assertTrue(text.contains("Paid Days"));
+        assertTrue(text.contains("13.5"));
+        assertTrue(text.contains("LOP Days"));
+        assertTrue(text.contains("3"));
+        assertTrue(text.contains("Rs.16000.00"));
+        assertTrue(text.contains("LOP Days"));
+        assertTrue(text.contains("Rs.1548.39"));
+    }
+
+    @Test
     void generate_includesAmountInWordsForRupeeValues() throws Exception {
         Employee employee = new Employee();
         employee.setEmpCode("EMP-16350");
@@ -73,6 +127,7 @@ class SalarySlipPdfServiceTest {
 
         assertTrue(text.contains("Amount In Words: Sixteen Thousand Three Hundred and Fifty Only"));
 
+        employee.setSalary(new BigDecimal("16300.00"));
         payment.setAmount(new BigDecimal("16300.00"));
         pdf = service.generate(employee, YearMonth.of(2026, 12), SalaryPayStatus.PAID, payment);
         reader = new PdfReader(pdf);
@@ -80,6 +135,7 @@ class SalarySlipPdfServiceTest {
         reader.close();
         assertTrue(text.contains("Amount In Words: Sixteen Thousand Three Hundred Only"));
 
+        employee.setSalary(new BigDecimal("16320.00"));
         payment.setAmount(new BigDecimal("16320.00"));
         pdf = service.generate(employee, YearMonth.of(2026, 12), SalaryPayStatus.PAID, payment);
         reader = new PdfReader(pdf);

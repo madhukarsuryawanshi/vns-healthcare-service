@@ -3,6 +3,7 @@ package com.vns.healthcare.service;
 import com.vns.healthcare.domain.AttendanceStatus;
 import com.vns.healthcare.entity.Attendance;
 import com.vns.healthcare.entity.Employee;
+import com.vns.healthcare.exception.BusinessException;
 import com.vns.healthcare.repository.AttendanceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +73,7 @@ public class AttendanceService {
     public void mark(Long employeeId, LocalDate date, AttendanceStatus status, LocalTime checkIn, String notes) {
         log.info("Marking attendance for employee [{}] on [{}] as [{}]", employeeId, date, status);
         Employee employee = employeeService.get(employeeId);
+        validateAttendanceDate(employee, date);
         Attendance attendance = attendanceRepository.findByEmployeeIdAndAttendanceDate(employeeId, date)
                 .orElse(new Attendance());
         attendance.setEmployee(employee);
@@ -81,6 +83,13 @@ public class AttendanceService {
         attendance.setNotes(notes);
         attendanceRepository.save(attendance);
         log.info("Attendance saved for employee [{}] on [{}]", employeeId, date);
+    }
+
+    private void validateAttendanceDate(Employee employee, LocalDate date) {
+        if (employee.getJoiningDate() != null && date.isBefore(employee.getJoiningDate())) {
+            throw new BusinessException("Attendance cannot be marked before joining date "
+                    + employee.getJoiningDate());
+        }
     }
 
     @Transactional
@@ -101,7 +110,8 @@ public class AttendanceService {
         LocalDate monthEnd = monthStart.withDayOfMonth(monthStart.lengthOfMonth());
         for (Map.Entry<LocalDate, AttendanceStatus> entry : statuses.entrySet()) {
             LocalDate day = entry.getKey();
-            if (day.isBefore(monthStart) || day.isAfter(monthEnd)) {
+            if (day.isBefore(monthStart) || day.isAfter(monthEnd)
+                    || (employee.getJoiningDate() != null && day.isBefore(employee.getJoiningDate()))) {
                 continue;
             }
             Attendance attendance = attendanceRepository.findByEmployeeIdAndAttendanceDate(employeeId, day)

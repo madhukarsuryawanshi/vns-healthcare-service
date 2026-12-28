@@ -17,12 +17,18 @@ import com.itextpdf.text.pdf.PdfWriter;
 import com.vns.healthcare.domain.SalaryPayStatus;
 import com.vns.healthcare.entity.Employee;
 import com.vns.healthcare.entity.SalaryPayment;
+import com.vns.healthcare.entity.Attendance;
+import com.vns.healthcare.repository.AttendanceRepository;
+import com.vns.healthcare.domain.AttendanceStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -34,17 +40,33 @@ public class SalarySlipPdfService {
     private static final BaseColor VNS_GREEN = new BaseColor(27, 92, 84);
     private static final BaseColor LIGHT_GRAY = new BaseColor(243, 243, 241);
     private static final BaseColor BORDER = new BaseColor(217, 217, 217);
+    private AttendanceRepository attendanceRepository;
+
+    public SalarySlipPdfService() {
+    }
+
+    @Autowired
+    public SalarySlipPdfService(AttendanceRepository attendanceRepository) {
+        this.attendanceRepository = attendanceRepository;
+    }
+
     private static final String OFFICE_ADDRESS =
             "OFFICE: SR. NO. 56/1, SHEWANTI COLONY, NEAR CHINTAMANI CHOWK, CHINCHWAD, PUNE - 33";
 
     public byte[] generate(Employee employee, YearMonth month, SalaryPayStatus status, SalaryPayment payment) {
-        BigDecimal salary = payment != null && payment.getAmount() != null
-                ? payment.getAmount()
-                : employee.getSalary() == null ? BigDecimal.ZERO : employee.getSalary();
+        BigDecimal baseSalary = employee.getSalary() != null
+                ? employee.getSalary()
+                : payment != null && payment.getAmount() != null
+                    ? payment.getAmount()
+                    : BigDecimal.ZERO;
+        AttendanceSummary attendance = calculateAttendance(employee, month);
+        BigDecimal salaryEarned = prorateSalary(baseSalary, attendance);
         BigDecimal advance = payment == null || payment.getAdvancePayment() == null
                 ? BigDecimal.ZERO
                 : payment.getAdvancePayment();
-        BigDecimal netSalary = salary.subtract(advance);
+        BigDecimal lopAmount = calculateLopAmount(baseSalary, attendance, month);
+        BigDecimal totalDeductions = advance.add(lopAmount).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal netSalary = salaryEarned.subtract(advance);
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4, 42, 42, 42, 42);
@@ -53,8 +75,8 @@ public class SalarySlipPdfService {
             document.open();
 
             addScreenshotHeader(document, writer, month);
-            addEmployeeSummary(document, employee, month, payment);
-            addIncomeDetails(document, salary, advance, netSalary);
+            addEmployeeSummary(document, employee, month, payment, attendance);
+            addIncomeDetails(document, baseSalary, advance, lopAmount, totalDeductions);
             addNetPayable(document, netSalary);
 
             PdfPTable footerLine = new PdfPTable(1);
@@ -161,7 +183,8 @@ public class SalarySlipPdfService {
         document.add(periodLine);
     }
 
-    private void addEmployeeSummary(Document document, Employee employee, YearMonth month, SalaryPayment payment)
+    private void addEmployeeSummary(Document document, Employee employee, YearMonth month, SalaryPayment payment,
+                                    AttendanceSummary attendance)
             throws DocumentException {
         PdfPTable summary = new PdfPTable(new float[]{3.2f, 2.8f});
         summary.setWidthPercentage(100);
@@ -183,11 +206,14 @@ public class SalarySlipPdfService {
         right.setBorderWidth(0);
         right.setPadding(0);
 
-        BigDecimal salary = payment != null && payment.getAmount() != null
-                ? payment.getAmount() : employee.getSalary() == null ? BigDecimal.ZERO : employee.getSalary();
+        BigDecimal baseSalary = employee.getSalary() != null
+                ? employee.getSalary()
+                : payment != null && payment.getAmount() != null
+                    ? payment.getAmount()
+                    : BigDecimal.ZERO;
         BigDecimal advance = payment == null || payment.getAdvancePayment() == null
                 ? BigDecimal.ZERO : payment.getAdvancePayment();
-        BigDecimal net = salary.subtract(advance);
+        BigDecimal net = prorateSalary(baseSalary, attendance).subtract(advance);
 
         Font netFont = new Font(Font.FontFamily.HELVETICA, 12, Font.BOLD, VNS_GREEN);
         Font rightLabelFont = new Font(Font.FontFamily.HELVETICA, 9, Font.NORMAL, new BaseColor(103, 113, 125));
@@ -209,8 +235,8 @@ public class SalarySlipPdfService {
         rightTable.addCell(netLabelCell);
 
         addRightSummaryRow(rightTable, "Total Net Pay", "", rightLabelFont, rightValueFont);
-        addRightSummaryRow(rightTable, "Paid Days", String.valueOf(month.lengthOfMonth()), rightLabelFont, rightValueFont);
-        addRightSummaryRow(rightTable, "LOP Days", "0", rightLabelFont, rightValueFont);
+        addRightSummaryRow(rightTable, "Paid Days", formatDecimal(attendance.paidDays), rightLabelFont, rightValueFont);
+        addRightSummaryRow(rightTable, "LOP Days", formatDecimal(attendance.lopDays), rightLabelFont, rightValueFont);
 
         right.addElement(rightTable);
         summary.addCell(left);
@@ -228,6 +254,81 @@ public class SalarySlipPdfService {
         sep.setFixedHeight(1);
         separator.addCell(sep);
         document.add(separator);
+    }
+
+    private AttendanceSummary calculateAttendance(Employee employee, YearMonth month) {
+        LocalDate monthStart = month.atDay(1);
+        LocalDate monthEnd = month.atEndOfMonth();
+        LocalDate eligibleStart = monthStart;
+        if (employee.getJoiningDate() != null && employee.getJoiningDate().isAfter(monthStart)
+                && !employee.getJoiningDate().isAfter(monthEnd)) {
+            eligibleStart = employee.getJoiningDate();
+        }
+
+        if (attendanceRepository == null || employee.getId() == null) {
+            int monthDays = month.lengthOfMonth();
+            return new AttendanceSummary(new BigDecimal(monthDays), BigDecimal.ZERO, monthDays);
+        }
+
+        BigDecimal paidDays = BigDecimal.ZERO;
+        BigDecimal lopDays = BigDecimal.ZERO;
+        List<Attendance> records = attendanceRepository.findByEmployeeAndDateRange(
+                employee.getId(), monthStart, monthEnd);
+        for (Attendance attendance : records) {
+            if (attendance.getAttendanceDate() == null || attendance.getAttendanceDate().isBefore(eligibleStart)
+                    || attendance.getAttendanceDate().isAfter(monthEnd) || attendance.getStatus() == null) {
+                continue;
+            }
+            if (attendance.getStatus() == AttendanceStatus.PRESENT) {
+                paidDays = paidDays.add(BigDecimal.ONE);
+            } else if (attendance.getStatus() == AttendanceStatus.HALF_DAY) {
+                paidDays = paidDays.add(new BigDecimal("0.5"));
+            } else if (attendance.getStatus() == AttendanceStatus.ABSENT) {
+                lopDays = lopDays.add(BigDecimal.ONE);
+            }
+        }
+
+        int monthDays = month.lengthOfMonth();
+        return new AttendanceSummary(paidDays, lopDays, monthDays);
+    }
+
+    private BigDecimal prorateSalary(BigDecimal baseSalary, AttendanceSummary attendance) {
+        if (baseSalary == null || baseSalary.signum() == 0 || attendance == null
+                || attendance.eligibleDays <= 0) {
+            return BigDecimal.ZERO;
+        }
+        if (attendanceRepository == null) {
+            return baseSalary.setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        return baseSalary.multiply(attendance.paidDays)
+                .divide(new BigDecimal(attendance.eligibleDays), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateLopAmount(BigDecimal baseSalary, AttendanceSummary attendance, YearMonth month) {
+        if (baseSalary == null || baseSalary.signum() == 0 || attendance == null
+                || attendance.lopDays.signum() == 0) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return baseSalary.divide(new BigDecimal(month.lengthOfMonth()), 2, java.math.RoundingMode.HALF_UP)
+                .multiply(attendance.lopDays)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private String formatDecimal(BigDecimal value) {
+        BigDecimal normalized = value.setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
+        return normalized.toPlainString();
+    }
+
+    private static class AttendanceSummary {
+        private final BigDecimal paidDays;
+        private final BigDecimal lopDays;
+        private final int eligibleDays;
+
+        private AttendanceSummary(BigDecimal paidDays, BigDecimal lopDays, int eligibleDays) {
+            this.paidDays = paidDays;
+            this.lopDays = lopDays;
+            this.eligibleDays = eligibleDays;
+        }
     }
 
     private void addRightSummaryRow(PdfPTable table, String label, String value,
@@ -272,7 +373,8 @@ public class SalarySlipPdfService {
         cell.addElement(row);
     }
 
-    private void addIncomeDetails(Document document, BigDecimal salary, BigDecimal advance, BigDecimal netSalary)
+    private void addIncomeDetails(Document document, BigDecimal salary, BigDecimal advance,
+                                  BigDecimal lopAmount, BigDecimal totalDeductions)
             throws DocumentException {
         Paragraph heading = new Paragraph("Income Details",
                 new Font(Font.FontFamily.HELVETICA, 12, Font.BOLD, BaseColor.BLACK));
@@ -302,7 +404,8 @@ public class SalarySlipPdfService {
         addAmountRow(deductions, "Employee Provident Fund", BigDecimal.ZERO, false);
         addAmountRow(deductions, "Professional Tax", BigDecimal.ZERO, false);
         addAmountRow(deductions, "Advance Payment", advance, false);
-        addAmountRow(deductions, "Total Deductions", advance, true);
+        addAmountRow(deductions, "LOP Days", lopAmount, false);
+        addAmountRow(deductions, "Total Deductions", totalDeductions, true);
 
         PdfPCell earningsCell = new PdfPCell(earnings);
         earningsCell.setBorderColor(BORDER);

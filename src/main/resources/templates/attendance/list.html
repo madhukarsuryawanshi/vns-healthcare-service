@@ -110,7 +110,7 @@
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="employee : ${employees}" th:attr="data-employee-id=${employee.id},data-month=${date}">
+                <tr th:each="employee : ${employees}" th:attr="data-employee-id=${employee.id},data-month=${date},data-joining-date=${employee.joiningDate}">
                     <td th:text="${employee.empCode}">EMP</td>
                     <td><a th:href="@{/employees/{id}(id=${employee.id})}" th:text="${employee.fullName}">Name</a></td>
 
@@ -120,7 +120,7 @@
                                    th:name="|status_${#temporals.format(day, 'yyyy-MM-dd')}|"
                                    th:attr="data-day=${#temporals.format(day, 'yyyy-MM-dd')}"
                                    style="min-width:90px"
-                                   th:disabled="${!canWriteAttendance}">
+                                   th:disabled="${!canWriteAttendance or (employee.joiningDate != null and day.isBefore(employee.joiningDate))}">
                                 <option value="" style="display:none;"
                                        th:selected="${(attendanceByEmployee.get(employee.id) == null or attendanceByEmployee.get(employee.id).get(#temporals.format(day, 'yyyy-MM-dd')) == null) and #temporals.format(day, 'yyyy-MM-dd') != #temporals.format(today, 'yyyy-MM-dd')}"></option>
                                 <option th:each="s : ${statuses}"
