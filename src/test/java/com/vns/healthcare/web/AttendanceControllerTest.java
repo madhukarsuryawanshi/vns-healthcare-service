@@ -67,7 +67,7 @@ class AttendanceControllerTest {
 
         Model model = new ExtendedModelMap();
         RedirectAttributesModelMap flash = new RedirectAttributesModelMap();
-        String view = controller.roster(LocalDate.of(2026, 9, 12), null, "empCode", "asc", 0, 10, model,
+        String view = controller.roster(LocalDate.of(2026, 9, 12), null, null, "empCode", "asc", 0, 10, model,
                 new TestingAuthenticationToken("user", "pw", "attendance:read"), flash);
 
         assertEquals("attendance/list", view);
@@ -81,11 +81,31 @@ class AttendanceControllerTest {
         Model model = new ExtendedModelMap();
         RedirectAttributesModelMap flash = new RedirectAttributesModelMap();
 
-        String view = controller.roster(LocalDate.of(2026, 9, 12), null, "empCode", "asc", 0, 10, model,
+        String view = controller.roster(LocalDate.of(2026, 9, 12), null, null, "empCode", "asc", 0, 10, model,
                 new TestingAuthenticationToken("user", "pw", "dashboard:read"), flash);
 
         assertEquals("redirect:/", view);
         assertEquals("You do not have permission, Please contact your Admin", flash.getFlashAttributes().get("error"));
+    }
+
+    @Test
+    void roster_searchesActiveEmployeesAndPreservesQuery() {
+        Employee employee = new Employee();
+        employee.setId(5L);
+        employee.setEmpCode("EMP-1005");
+        employee.setFullName("Anita");
+        when(employeeService.searchActiveStaffPage("Anita", 0, 10))
+                .thenReturn(new PageImpl<>(List.of(employee), org.springframework.data.domain.PageRequest.of(0, 10), 1));
+        when(attendanceService.monthlyRoster(LocalDate.of(2026, 9, 1))).thenReturn(new LinkedHashMap<>());
+        when(attendanceService.summaryForDate(any(LocalDate.class))).thenReturn(Map.of("PRESENT", 1));
+
+        Model model = new ExtendedModelMap();
+        String view = controller.roster(LocalDate.of(2026, 9, 12), null, " Anita ", "empCode", "asc", 0, 10, model,
+                new TestingAuthenticationToken("user", "pw", "attendance:read"), new RedirectAttributesModelMap());
+
+        assertEquals("attendance/list", view);
+        assertEquals("Anita", model.getAttribute("q"));
+        assertEquals(List.of(employee), model.getAttribute("employees"));
     }
 
     @Test

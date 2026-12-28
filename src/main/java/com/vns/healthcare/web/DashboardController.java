@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDate;
 
@@ -34,17 +35,10 @@ public class DashboardController {
         log.info("Loading dashboard page");
         model.addAttribute("page", "dashboard");
         model.addAttribute("stats", dashboardService.stats());
-        model.addAttribute("recentEmployees", java.util.Collections.emptyList());
-        model.addAttribute("recentCustomers", java.util.Collections.emptyList());
+        model.addAttribute("recentEmployees", employeeRepository.findTop5ByOrderByCreatedAtDesc());
+        model.addAttribute("recentCustomers", customerRepository.findTop5WithEmployee(PageRequest.of(0, 5)));
         model.addAttribute("today", LocalDate.now());
-        log.info("Dashboard page prepared successfully without recent staff/leads queries");
+        log.info("Dashboard page prepared successfully with recent staff and leads");
         return "dashboard";
-    }
-
-    private <T> java.util.List<T> take(java.util.List<T> source, int n) {
-        if (source.size() <= n) {
-            return source;
-        }
-        return source.subList(0, n);
     }
 }

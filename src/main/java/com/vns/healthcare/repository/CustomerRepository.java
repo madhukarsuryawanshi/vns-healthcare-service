@@ -43,7 +43,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     @EntityGraph(attributePaths = {"assignedEmployee"})
     @Query("SELECT c FROM Customer c LEFT JOIN FETCH c.assignedEmployee e ORDER BY c.createdAt DESC")
-    List<Customer> findTop5WithEmployee();
+    List<Customer> findTop5WithEmployee(Pageable pageable);
 
     @EntityGraph(attributePaths = {"assignedEmployee"})
     @Query("SELECT c FROM Customer c LEFT JOIN c.assignedEmployee e WHERE c.assignedEmployee.id = :employeeId ORDER BY c.createdAt DESC")

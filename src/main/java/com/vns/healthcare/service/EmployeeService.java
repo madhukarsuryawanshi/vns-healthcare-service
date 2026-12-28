@@ -223,6 +223,12 @@ public class EmployeeService {
     }
 
     @Transactional(readOnly = true)
+    public Page<Employee> searchActiveStaffPage(String query, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.max(size, 1));
+        return employeeRepository.searchByStatus(query, EmployeeStatus.ACTIVE, pageable);
+    }
+
+    @Transactional(readOnly = true)
     public long countActiveStaff() {
         return employeeRepository.countByStatus(EmployeeStatus.ACTIVE);
     }
