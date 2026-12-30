@@ -8,6 +8,7 @@
             <p class="sub">Search by name, mobile, Aadhar, or employee ID.</p>
         </div>
         <div class="actions" style="gap:8px; flex-wrap:wrap;">
+            <a class="btn ghost" th:if="${canReadSalary}" th:href="@{/salary}">Salary</a>
             <a class="btn ghost" th:if="${canReadAttendance}" th:href="@{/attendance}">Attendance</a>
             <a class="btn" th:if="${canWriteEmployees}" th:href="@{/employees/new}">Add employee</a>
         </div>

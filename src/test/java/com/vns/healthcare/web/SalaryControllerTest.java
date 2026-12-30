@@ -55,12 +55,13 @@ class SalaryControllerTest {
 
         Model model = new ExtendedModelMap();
         RedirectAttributesModelMap flash = new RedirectAttributesModelMap();
-        String view = controller.register(2026, null, "empCode", "asc", 0, 10, Map.of(), model,
+        String view = controller.register(2026, 5, "empCode", "asc", 0, 10, model,
                 new TestingAuthenticationToken("admin", "pw", List.of(new SimpleGrantedAuthority("salary:read"))), flash);
 
         assertEquals("salary/list", view);
         assertEquals("salary", model.getAttribute("page"));
         assertEquals(2026, model.getAttribute("year"));
+        assertEquals(5, model.getAttribute("selectedMonth"));
         assertNotNull(model.getAttribute("rows"));
         String error = (String) flash.getFlashAttributes().get("error");
         assertEquals(null, error);
@@ -71,7 +72,7 @@ class SalaryControllerTest {
         Model model = new ExtendedModelMap();
         RedirectAttributesModelMap flash = new RedirectAttributesModelMap();
 
-        String view = controller.register(2026, null, "empCode", "asc", 0, 10, Map.of(), model,
+        String view = controller.register(2026, 5, "empCode", "asc", 0, 10, model,
                 new TestingAuthenticationToken("user", "pw", List.of(new SimpleGrantedAuthority("customers:read"))), flash);
 
         assertEquals("redirect:/", view);
@@ -86,7 +87,7 @@ class SalaryControllerTest {
         String view = controller.mark(15L, 2026, 5, SalaryPayStatus.PAID,
                 LocalDate.of(2026, 5, 28), "Approved", null, "XMLHttpRequest", flash);
 
-        assertEquals("redirect:/salary?year=2026", view);
+        assertEquals("redirect:/salary?year=2026&month=5", view);
         assertEquals("Salary status saved.", flash.getFlashAttributes().get("success"));
     }
 
@@ -99,7 +100,21 @@ class SalaryControllerTest {
         String view = controller.mark(15L, 2026, 5, SalaryPayStatus.PAID,
                 null, "Approved", null, "XMLHttpRequest", flash);
 
-        assertEquals("redirect:/salary?year=2026", view);
+        assertEquals("redirect:/salary?year=2026&month=5", view);
         assertEquals("Invalid salary", flash.getFlashAttributes().get("error"));
+    }
+
+    @Test
+    void markAll_savesUpdatesAndRedirectsToSelectedMonth() {
+        RedirectAttributesModelMap flash = new RedirectAttributesModelMap();
+        List<Long> employeeIds = List.of(15L, 16L);
+        List<SalaryPayStatus> statuses = List.of(SalaryPayStatus.PAID, SalaryPayStatus.IN_PROGRESS);
+        List<String> notes = List.of("Paid", "Working");
+        doNothing().when(salaryPaymentService).markAll(2026, 5, employeeIds, statuses, notes, SalaryPayStatus.PAID);
+
+        String view = controller.markAll(2026, 5, employeeIds, statuses, notes, SalaryPayStatus.PAID, flash);
+
+        assertEquals("redirect:/salary?year=2026&month=5", view);
+        assertEquals("Salary statuses saved.", flash.getFlashAttributes().get("success"));
     }
 }

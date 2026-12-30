@@ -5,95 +5,88 @@
         <div>
             <p class="eyebrow">Payroll</p>
             <h2 class="page-title">Salary status</h2>
-            <p class="sub">Mark each month Paid, In progress, or Unpaid. Current month defaults to In progress until you change it.</p>
+            <p class="sub" th:text="|${monthNames[selectedMonth - 1]} ${year}|">December 2026</p>
         </div>
-        <form method="get" th:action="@{/salary}" class="search" style="margin:0">
-            <input type="hidden" name="year" th:value="${year}"/>
-            <!--<select name="status" style="max-width:180px" onchange="this.form.submit()">
-                <option th:each="s : ${statuses}"
-                        th:value="${s}"
-                        th:text="${s.name() == 'UNPAID' ? 'Hold' : (s.name() == 'IN_PROGRESS' ? 'In progress' : 'Paid')}"
-                        th:selected="${status == s.name()}">Paid</option>
-            </select>-->
-        </form>
         <div class="actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <a class="btn ghost" th:href="@{/salary(year=${prevYear}, status=${status})}" th:text="${prevYear}">2025</a>
+            <form method="get" th:action="@{/salary}" style="display:flex; align-items:center; gap:8px; margin:0;">
+                <input type="hidden" name="year" th:value="${year}"/>
+                <label for="salary-month">Month</label>
+                <select id="salary-month" name="month" onchange="this.form.submit()">
+                    <option th:each="name, iterStat : ${monthNames}"
+                            th:value="${iterStat.index + 1}"
+                            th:text="${name}"
+                            th:selected="${selectedMonth == iterStat.index + 1}">December</option>
+                </select>
+            </form>
+            <a class="btn ghost" th:href="@{/salary(year=${year - 1}, month=${selectedMonth})}" th:text="${year - 1}">2025</a>
             <strong th:text="${year}">2026</strong>
-            <a class="btn ghost" th:href="@{/salary(year=${nextYear}, status=${status})}" th:text="${nextYear}">2027</a>
-            <button type="button" class="btn ghost small" th:if="${selectedMonthFilters != null and !selectedMonthFilters.isEmpty()}" onclick="resetAllMonthFilters()">Reset all month filters</button>
+            <a class="btn ghost" th:href="@{/salary(year=${year + 1}, month=${selectedMonth})}" th:text="${year + 1}">2027</a>
         </div>
     </div>
 
-    <div id="salary-results" class="panel" style="overflow-x:auto">
+    <div id="salary-results" class="panel" style="overflow-x:auto" data-server-paginated="true">
+        <div id="salary-feedback" role="status" aria-live="polite">
+            <p class="flash success" th:if="${success}" th:text="${success}"></p>
+            <p class="flash error" th:if="${error}" th:text="${error}"></p>
+        </div>
         <div th:if="${canReadSalary}">
-            <table th:if="${!rows.isEmpty()}">
+            <table th:if="${!rows.isEmpty()}" data-server-paginated="true">
                 <thead>
                 <tr>
-                    <th><a th:href="@{/salary(year=${year}, status=${status}, sort='empCode', dir=${sort == 'empCode' and dir == 'asc' ? 'desc' : 'asc'}, page=0, size=${pageSize})}">Emp ID <span th:if="${sort == 'empCode'}" th:text="${dir == 'asc' ? '↑' : '↓'}">↑</span></a></th>
-                    <th><a th:href="@{/salary(year=${year}, status=${status}, sort='fullName', dir=${sort == 'fullName' and dir == 'asc' ? 'desc' : 'asc'}, page=0, size=${pageSize})}">Name <span th:if="${sort == 'fullName'}" th:text="${dir == 'asc' ? '↑' : '↓'}">↑</span></a></th>
-                    <th><a th:href="@{/salary(year=${year}, status=${status}, sort='salary', dir=${sort == 'salary' and dir == 'asc' ? 'desc' : 'asc'}, page=0, size=${pageSize})}">Salary <span th:if="${sort == 'salary'}" th:text="${dir == 'asc' ? '↑' : '↓'}">↑</span></a></th>
-                    <th th:each="name, iterStat : ${monthNames}" style="position:relative; white-space:nowrap; padding-right:24px;">
-                        <div style="display:flex; align-items:center; justify-content:center; gap:6px; position:relative; min-height:20px;">
-                            <span th:text="${name}">Jan</span>
-                            <button type="button" class="filter-toggle" title="Filter" aria-expanded="false" th:aria-controls="|filter-month-${iterStat.index + 1}|" onclick="toggleFilter(this)">
-                                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-                                    <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                            </button>
-                        </div>
-                        <div th:id="|filter-month-${iterStat.index + 1}|" class="column-filter">
-                            <form method="get" th:action="@{/salary}">
-                                <input type="hidden" name="year" th:value="${year}"/>
-                                <input type="hidden" name="sort" th:value="${sort}"/>
-                                <input type="hidden" name="dir" th:value="${dir}"/>
-                                <input type="hidden" name="page" value="0"/>
-                                <input type="hidden" name="size" th:value="${pageSize}"/>
-                                <th:block th:each="selected : ${selectedMonthFilters}">
-                                    <input th:if="${selected.key != (iterStat.index + 1)}" type="hidden" th:name="|monthStatus_${selected.key}|" th:value="${selected.value}"/>
-                                </th:block>
-                                <select th:name="|monthStatus_${iterStat.index + 1}|">
-                                    <option value="">All</option>
-                                    <option th:each="s : ${statuses}"
-                                            th:value="${s.name()}"
-                                            th:text="${s.name() == 'UNPAID' ? 'Hold' : (s.name() == 'IN_PROGRESS' ? 'In progress' : 'Paid')}"
-                                            th:selected="${selectedMonthFilters != null and selectedMonthFilters[iterStat.index + 1] == s.name()}">Paid</option>
-                                </select>
-                                <div class="filter-actions">
-                                    <button class="btn ghost small" type="button" onclick="clearMonthFilter(this)">Clear</button>
-                                    <button class="btn small" type="submit">Apply</button>
-                                </div>
-                            </form>
-                        </div>
+                    <th>
+                        <a th:href="@{/salary(year=${year}, month=${selectedMonth}, sort='empCode', dir=${sort == 'empCode' and dir == 'asc' ? 'desc' : 'asc'}, page=0, size=${pageSize})}">
+                            Emp ID <span th:if="${sort == 'empCode'}" th:text="${dir == 'asc' ? '↑' : '↓'}">↑</span>
+                        </a>
                     </th>
+                    <th>
+                        <a th:href="@{/salary(year=${year}, month=${selectedMonth}, sort='fullName', dir=${sort == 'fullName' and dir == 'asc' ? 'desc' : 'asc'}, page=0, size=${pageSize})}">
+                            Employee <span th:if="${sort == 'fullName'}" th:text="${dir == 'asc' ? '↑' : '↓'}">↑</span>
+                        </a>
+                    </th>
+                    <th>
+                        <label style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap;">
+                            <input type="checkbox" data-select-all-status="IN_PROGRESS" disabled/>
+                            In-progress
+                        </label>
+                    </th>
+                    <th>
+                        <label style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap;">
+                            <input type="checkbox" data-select-all-status="PAID" disabled/>
+                            Paid
+                        </label>
+                    </th>
+                    <th>Comment</th>
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="entry : ${rows}">
+                <tr th:each="entry : ${rows}" th:with="salaryMonth=${entry.value[selectedMonth - 1]}">
                     <td th:text="${entry.key.empCode}">EMP-1001</td>
-                    <td><a th:href="@{/employees/{id}(id=${entry.key.id})}" th:text="${entry.key.fullName}">Name</a></td>
-                    <td th:text="${entry.key.salary != null} ? ${#numbers.formatDecimal(entry.key.salary, 1, 'COMMA', 2, 'POINT')} : '—'">18,000</td>
-                    <td th:each="m : ${entry.value}" style="white-space:nowrap">
-                        <span class="badge muted" th:if="${m.status == null}">—</span>
-                        <span class="badge ok" th:if="${m.paid}">Paid</span>
-                        <span class="badge warn" th:if="${m.inProgress}">In progress</span>
-                        <span class="badge coral" th:if="${m.unpaid}">Unpaid</span>
-                        <form th:if="${m.status != null and canWriteSalary}" th:action="@{/salary}" method="post" style="margin-top:6px; display:flex; flex-direction:column; gap:6px; min-width:150px" data-salary-form>
-                            <input type="hidden" name="employeeId" th:value="${entry.key.id}"/>
-                            <input type="hidden" name="year" th:value="${year}"/>
-                            <input type="hidden" name="month" th:value="${m.monthValue}"/>
-                            <input type="hidden" name="anchor" value="salary"/>
-                            <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
-                            <select name="status" style="max-width:110px" th:disabled="${m.paid}" th:attr="data-initial-status=${m.status != null ? m.status.name() : ''}">
-                                <option th:value="${T(com.vns.healthcare.domain.SalaryPayStatus).PAID}" th:selected="${m.paid}">Paid</option>
-                                <option th:value="${T(com.vns.healthcare.domain.SalaryPayStatus).IN_PROGRESS}" th:selected="${m.inProgress}">In progress</option>
-                                <option th:value="${T(com.vns.healthcare.domain.SalaryPayStatus).UNPAID}" th:selected="${m.unpaid}">Hold</option>
-                            </select>
-                            <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
-                                <input type="date" name="paidOn" style="max-width:130px; min-width:120px" th:disabled="${m.paid}" th:value="${m.payment != null and m.payment.paidOn != null} ? ${#temporals.format(m.payment.paidOn, 'yyyy-MM-dd')} : ''" data-paid-on-input/>
-                            </div>
-                            <textarea name="notes" rows="2" placeholder="Salary comment" style="resize:vertical; min-width:130px; max-width:180px" th:disabled="${m.paid}" th:text="${m.payment != null} ? ${m.payment.notes} : ''"></textarea>
-                            <button class="btn secondary" type="submit" style="max-width:90px" th:disabled="${m.paid}">Save</button>
-                        </form>
+                    <td>
+                        <a th:href="@{/employees/{id}(id=${entry.key.id})}" th:text="${entry.key.fullName}">Employee name</a>
+                        <div class="sub" th:text="${entry.key.salary != null ? 'Rs. ' + #numbers.formatDecimal(entry.key.salary, 1, 'COMMA', 2, 'POINT') : 'Salary not set'}">Rs. 18,000.00</div>
+                    </td>
+                    <td>
+                        <input type="checkbox" data-salary-status="IN_PROGRESS"
+                               th:attr="data-employee-id=${entry.key.id},data-status-eligible=${salaryMonth.status != null}"
+                               th:checked="${salaryMonth.inProgress}"
+                               disabled
+                               aria-label="In-progress"/>
+                    </td>
+                    <td>
+                        <input type="checkbox" data-salary-status="PAID"
+                               th:attr="data-employee-id=${entry.key.id},data-status-eligible=${salaryMonth.status != null}"
+                               th:checked="${salaryMonth.paid}"
+                               disabled
+                               aria-label="Paid"/>
+                    </td>
+                    <td>
+                        <textarea rows="2" placeholder="Salary comment"
+                                  th:attr="data-employee-notes=${entry.key.id},data-status-eligible=${salaryMonth.status != null}"
+                                  th:text="${salaryMonth.payment != null} ? ${salaryMonth.payment.notes} : ''"
+                                  disabled
+                                  style="resize:vertical; min-width:140px; max-width:200px"></textarea>
+                        <span class="sub" th:if="${salaryMonth.status == null}">Not applicable</span>
+                        <span class="sub" th:if="${salaryMonth.status != null and !canWriteSalary}">Read only</span>
                     </td>
                 </tr>
                 </tbody>
@@ -102,18 +95,27 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
                     <div class="sub" th:text="|Showing ${#lists.size(rows) == 0 ? 0 : (pageNumber * pageSize) + 1}-${#lists.size(rows) == 0 ? 0 : ((pageNumber * pageSize) + #lists.size(rows))} of ${totalRows}|">Showing 1-10 of 50</div>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <a class="btn ghost small js-page-link" th:if="${pageNumber > 0}" th:href="@{/salary(year=${year}, sort=${sort}, dir=${dir}, page=${pageNumber - 1}, size=${pageSize})}">Previous</a>
+                        <a class="btn ghost small js-page-link" th:if="${pageNumber > 0}" th:href="@{/salary(year=${year}, month=${selectedMonth}, sort=${sort}, dir=${dir}, page=${pageNumber - 1}, size=${pageSize})}">Previous</a>
                         <th:block th:with="startPage=${totalPages <= 3 ? 0 : (pageNumber <= 1 ? 0 : (pageNumber >= totalPages - 2 ? totalPages - 3 : pageNumber - 1))},
                                            endPage=${totalPages <= 3 ? totalPages - 1 : (pageNumber <= 1 ? 2 : (pageNumber >= totalPages - 2 ? totalPages - 1 : pageNumber + 1))}">
                             <a class="btn small js-page-link" th:each="p : ${#numbers.sequence(startPage, endPage)}"
                                th:classappend="${p == pageNumber} ? ' secondary' : ' ghost'"
-                               th:href="@{/salary(year=${year}, sort=${sort}, dir=${dir}, page=${p}, size=${pageSize})}"
+                               th:href="@{/salary(year=${year}, month=${selectedMonth}, sort=${sort}, dir=${dir}, page=${p}, size=${pageSize})}"
                                th:text="${p + 1}">1</a>
                         </th:block>
-                        <a class="btn ghost small js-page-link" th:if="${pageNumber + 1 < totalPages}" th:href="@{/salary(year=${year}, sort=${sort}, dir=${dir}, page=${pageNumber + 1}, size=${pageSize})}">Next</a>
+                        <a class="btn ghost small js-page-link" th:if="${pageNumber + 1 < totalPages}" th:href="@{/salary(year=${year}, month=${selectedMonth}, sort=${sort}, dir=${dir}, page=${pageNumber + 1}, size=${pageSize})}">Next</a>
                     </div>
                 </div>
             </div>
+            <form th:if="${canWriteSalary}" id="salary-bulk-form" th:action="@{/salary/bulk}" method="post" style="margin-top:16px;">
+                <input type="hidden" name="year" th:value="${year}"/>
+                <input type="hidden" name="month" th:value="${selectedMonth}"/>
+                <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
+                <div class="actions" style="gap:8px; flex-wrap:wrap;">
+                    <button class="btn ghost" id="salary-edit-toggle" type="button">Edit</button>
+                    <button class="btn" id="salary-submit" type="submit" disabled>Submit</button>
+                </div>
+            </form>
             <p class="empty" th:if="${rows.isEmpty()}">Add active employees first.</p>
         </div>
         <div th:unless="${canReadSalary}">
@@ -123,187 +125,270 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            function bindForm(form) {
+            var stagedUpdates = new Map();
+            var editing = false;
+            var bulkSelectedStatus = new URLSearchParams(window.location.search).get('bulkStatus');
+            if (bulkSelectedStatus !== 'IN_PROGRESS' && bulkSelectedStatus !== 'PAID') {
+                bulkSelectedStatus = null;
+            }
+
+            function updateBulkStatusInUrl() {
+                var params = new URLSearchParams(window.location.search);
+                if (bulkSelectedStatus) {
+                    params.set('bulkStatus', bulkSelectedStatus);
+                } else {
+                    params.delete('bulkStatus');
+                }
+                window.history.replaceState({}, '', window.location.pathname + '?' + params.toString());
+            }
+
+            function employeeIdsOnPage() {
+                return Array.from(new Set(Array.from(document.querySelectorAll('input[data-salary-status]'))
+                    .filter(function (checkbox) { return checkbox.dataset.statusEligible === 'true'; })
+                    .map(function (checkbox) { return checkbox.dataset.employeeId; })));
+            }
+
+            function rowControls(employeeId) {
+                return Array.from(document.querySelectorAll('input[data-salary-status]'))
+                    .filter(function (checkbox) { return checkbox.dataset.employeeId === employeeId; });
+            }
+
+            function stageEmployee(employeeId) {
+                var checkboxes = rowControls(employeeId);
+                var selected = checkboxes.find(function (checkbox) { return checkbox.checked; });
+                var notesInput = document.querySelector('[data-employee-notes="' + employeeId + '"]');
+                stagedUpdates.set(employeeId, {
+                    status: selected ? selected.dataset.salaryStatus : 'UNPAID',
+                    notes: notesInput ? notesInput.value : ''
+                });
+                refreshColumnHeaders();
+                refreshSubmitButton();
+            }
+
+            function setEmployeeStatus(employeeId, status) {
+                rowControls(employeeId).forEach(function (checkbox) {
+                    checkbox.checked = checkbox.dataset.salaryStatus === status;
+                });
+                stageEmployee(employeeId);
+            }
+
+            function refreshColumnHeaders() {
+                document.querySelectorAll('input[data-select-all-status]').forEach(function (header) {
+                    var status = header.dataset.selectAllStatus;
+                    var checkboxes = Array.from(document.querySelectorAll('input[data-salary-status]'))
+                        .filter(function (checkbox) {
+                            return checkbox.dataset.salaryStatus === status && !checkbox.disabled;
+                        });
+                    var selectedCount = checkboxes.filter(function (checkbox) { return checkbox.checked; }).length;
+                    header.checked = checkboxes.length > 0 && selectedCount === checkboxes.length;
+                    header.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+                });
+            }
+
+            function refreshSubmitButton() {
+                var button = document.getElementById('salary-submit');
+                if (button) button.disabled = stagedUpdates.size === 0;
+            }
+
+            function setEditing(enabled) {
+                editing = enabled;
+                document.querySelectorAll('input[data-salary-status]').forEach(function (checkbox) {
+                    checkbox.disabled = !editing || checkbox.dataset.statusEligible !== 'true';
+                });
+                document.querySelectorAll('[data-employee-notes]').forEach(function (notesInput) {
+                    notesInput.disabled = !editing || notesInput.dataset.statusEligible !== 'true';
+                });
+                document.querySelectorAll('input[data-select-all-status]').forEach(function (header) {
+                    header.disabled = !editing;
+                });
+                var toggle = document.getElementById('salary-edit-toggle');
+                if (toggle) toggle.textContent = editing ? 'Done' : 'Edit';
+                refreshColumnHeaders();
+                refreshSubmitButton();
+            }
+
+            function bindEmployeeControls() {
+                employeeIdsOnPage().forEach(function (employeeId) {
+                    rowControls(employeeId).forEach(function (checkbox) {
+                        if (checkbox.dataset.bound === 'true') return;
+                        checkbox.dataset.bound = 'true';
+                        checkbox.addEventListener('change', function () {
+                            if (checkbox.checked) {
+                                rowControls(employeeId).forEach(function (other) {
+                                    if (other !== checkbox) other.checked = false;
+                                });
+                            }
+                            stageEmployee(employeeId);
+                        });
+                    });
+                    var notesInput = document.querySelector('[data-employee-notes="' + employeeId + '"]');
+                    if (notesInput && notesInput.dataset.bound !== 'true') {
+                        notesInput.dataset.bound = 'true';
+                        notesInput.addEventListener('input', function () { stageEmployee(employeeId); });
+                    }
+                });
+                refreshColumnHeaders();
+            }
+
+            function applyStagedUpdates() {
+                if (!editing && stagedUpdates.size === 0) return;
+                employeeIdsOnPage().forEach(function (employeeId) {
+                    var staged = stagedUpdates.get(employeeId);
+                    if (!staged && bulkSelectedStatus) {
+                        var currentNotes = document.querySelector('[data-employee-notes="' + employeeId + '"]');
+                        staged = { status: bulkSelectedStatus, notes: currentNotes ? currentNotes.value : '' };
+                        stagedUpdates.set(employeeId, staged);
+                    }
+                    if (!staged) return;
+                    rowControls(employeeId).forEach(function (checkbox) {
+                        checkbox.checked = checkbox.dataset.salaryStatus === staged.status;
+                    });
+                    var notesInput = document.querySelector('[data-employee-notes="' + employeeId + '"]');
+                    if (notesInput) notesInput.value = staged.notes;
+                });
+                refreshColumnHeaders();
+                refreshSubmitButton();
+            }
+
+            function bindColumnHeaders() {
+                document.querySelectorAll('input[data-select-all-status]').forEach(function (header) {
+                    if (header.dataset.bound === 'true') return;
+                    header.dataset.bound = 'true';
+                    header.addEventListener('change', function () {
+                        var status = header.dataset.selectAllStatus;
+                        var shouldCheck = header.checked;
+                        bulkSelectedStatus = shouldCheck ? status : null;
+                        updateBulkStatusInUrl();
+                        if (shouldCheck) {
+                            employeeIdsOnPage().forEach(function (employeeId) {
+                                setEmployeeStatus(employeeId, status);
+                            });
+                        } else {
+                            stagedUpdates.forEach(function (staged, employeeId) {
+                                if (staged.status === status) {
+                                    staged.status = 'UNPAID';
+                                }
+                            });
+                            employeeIdsOnPage().forEach(function (employeeId) {
+                                setEmployeeStatus(employeeId, 'UNPAID');
+                            });
+                        }
+                        refreshColumnHeaders();
+                    });
+                });
+            }
+
+            function bindBulkForm(form) {
                 if (!form || form.dataset.bound === 'true') return;
                 form.dataset.bound = 'true';
-                var select = form.querySelector('select[name="status"]');
-                var paidOnInput = form.querySelector('input[name="paidOn"]');
-                var submitBtn = form.querySelector('button[type="submit"]');
-                if (!select || !paidOnInput) return;
-
-                var hiddenStatus = form.querySelector('input[data-status-hidden]');
-                if (!hiddenStatus) {
-                    hiddenStatus = document.createElement('input');
-                    hiddenStatus.type = 'hidden';
-                    hiddenStatus.dataset.statusHidden = 'true';
-                    form.appendChild(hiddenStatus);
-                }
-                hiddenStatus.value = select.value;
-
-                function update() {
-                    hiddenStatus.value = select.value;
-                    if (submitBtn) submitBtn.disabled = false;
-                    if (paidOnInput) {
-                        if (('' + select.value).toUpperCase() === 'PAID' && !paidOnInput.value) {
-                            paidOnInput.setCustomValidity('Please select the Paid on date before saving.');
-                        } else {
-                            paidOnInput.setCustomValidity('');
-                        }
-                    }
-                }
-
-                select.addEventListener('change', update);
-                paidOnInput.addEventListener('input', update);
-                paidOnInput.addEventListener('change', update);
-
+                var submitButton = form.querySelector('button[type="submit"]');
                 form.addEventListener('submit', function (event) {
-                    hiddenStatus.name = 'status';
-                    hiddenStatus.value = select.value;
-                    select.name = '_status_select';
-                    if (('' + select.value).toUpperCase() === 'PAID') {
-                        if (!paidOnInput || !paidOnInput.value) {
-                            event.preventDefault();
-                            if (paidOnInput) {
-                                paidOnInput.focus();
-                                paidOnInput.setCustomValidity('Please select the Paid on date before saving.');
-                                paidOnInput.reportValidity();
-                            }
-                            return false;
-                        }
-                    }
                     event.preventDefault();
+                    if (stagedUpdates.size === 0) {
+                        var feedback = document.getElementById('salary-feedback');
+                        if (feedback) feedback.textContent = 'There are no salary status changes to submit.';
+                        return;
+                    }
                     var requestBody = new FormData(form);
-                    requestBody.set('status', select.value);
-                    if (submitBtn) submitBtn.disabled = true;
+                    if (bulkSelectedStatus) requestBody.append('bulkStatus', bulkSelectedStatus);
+                    stagedUpdates.forEach(function (staged, employeeId) {
+                        requestBody.append('employeeIds', employeeId);
+                        requestBody.append('statuses', staged.status);
+                        requestBody.append('notes', staged.notes);
+                    });
+                    if (submitButton) submitButton.disabled = true;
                     fetch(form.action, {
                         method: 'POST',
                         body: requestBody,
                         headers: { 'X-Requested-With': 'XMLHttpRequest' }
                     }).then(function (response) {
-                        if (!response.ok) {
-                            throw new Error('Salary update failed');
-                        }
+                        if (!response.ok) throw new Error('Salary updates failed');
                         return response.text();
                     }).then(function (html) {
-                        var parser = new DOMParser();
-                        var doc = parser.parseFromString(html, 'text/html');
+                        var doc = new DOMParser().parseFromString(html, 'text/html');
                         var nextResults = doc.querySelector('#salary-results');
                         var target = document.getElementById('salary-results');
-                        if (nextResults && target) {
-                            target.innerHTML = nextResults.innerHTML;
+                        if (!nextResults || !target) throw new Error('Salary results were not returned');
+                        var hasError = nextResults.querySelector('#salary-feedback .error') !== null;
+                        if (!hasError) {
+                            stagedUpdates.clear();
+                            bulkSelectedStatus = null;
                         }
+                        target.innerHTML = nextResults.innerHTML;
                         var params = new URLSearchParams(window.location.search);
-                        params.set('year', form.querySelector('input[name="year"]').value || params.get('year') || new Date().getFullYear());
-                        if (window.history && window.history.replaceState) {
-                            window.history.replaceState({}, '', window.location.pathname + '?' + params.toString());
+                        params.set('year', form.elements.namedItem('year').value);
+                        params.set('month', form.elements.namedItem('month').value);
+                        if (bulkSelectedStatus) {
+                            params.set('bulkStatus', bulkSelectedStatus);
+                        } else {
+                            params.delete('bulkStatus');
                         }
-                        document.querySelectorAll('form[data-salary-form]').forEach(function (nextForm) {
-                            if (nextForm.dataset.bound === 'true') {
-                                nextForm.dataset.bound = 'false';
-                            }
-                        });
-                        document.querySelectorAll('form[data-salary-form]').forEach(function (nextForm) {
-                            nextForm.dataset.bound = 'false';
-                        });
-                        document.querySelectorAll('form[data-salary-form]').forEach(bindForm);
+                        window.history.replaceState({}, '', window.location.pathname + '?' + params.toString());
+                        bindColumnHeaders();
+                        bindEmployeeControls();
+                        applyStagedUpdates();
+                        bindBulkForm(document.getElementById('salary-bulk-form'));
+                        bindEditToggle(document.getElementById('salary-edit-toggle'));
+                        setEditing(hasError ? editing : false);
                     }).catch(function () {
-                        form.submit();
+                        var feedback = document.getElementById('salary-feedback');
+                        if (feedback) feedback.textContent = 'Could not submit salary statuses. Please try again.';
                     }).finally(function () {
-                        if (submitBtn) submitBtn.disabled = false;
+                        if (submitButton) submitButton.disabled = false;
                     });
-                    return false;
                 });
-
-                update();
             }
 
-            document.querySelectorAll('form[data-salary-form]').forEach(bindForm);
-            var observer = new MutationObserver(function (mutations) {
-                mutations.forEach(function (m) {
-                    m.addedNodes && m.addedNodes.forEach(function (n) {
-                        if (n.nodeType === 1) {
-                            n.querySelectorAll && n.querySelectorAll('form[data-salary-form]').forEach(bindForm);
-                        }
-                    });
+            function bindEditToggle(toggle) {
+                if (!toggle || toggle.dataset.bound === 'true') return;
+                toggle.dataset.bound = 'true';
+                toggle.addEventListener('click', function () {
+                    setEditing(!editing);
+                    if (editing) applyStagedUpdates();
                 });
-            });
-            observer.observe(document.getElementById('salary-results') || document.body, { childList: true, subtree: true });
+            }
 
+            bindEmployeeControls();
+            bindColumnHeaders();
+            bindBulkForm(document.getElementById('salary-bulk-form'));
+            bindEditToggle(document.getElementById('salary-edit-toggle'));
+            setEditing(false);
+            applyStagedUpdates();
             document.addEventListener('click', function (event) {
                 var link = event.target.closest('a.js-page-link');
                 if (!link) return;
                 event.preventDefault();
-                var target = document.getElementById('salary-results');
-                if (!target) return;
-                fetch(link.href, {
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                })
-                    .then(function (response) { return response.text(); })
+                var pageUrl = new URL(link.href, window.location.href);
+                if (bulkSelectedStatus) {
+                    pageUrl.searchParams.set('bulkStatus', bulkSelectedStatus);
+                } else {
+                    pageUrl.searchParams.delete('bulkStatus');
+                }
+                fetch(pageUrl.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (response) {
+                        if (!response.ok) throw new Error('Salary page could not be loaded');
+                        return response.text();
+                    })
                     .then(function (html) {
-                        var parser = new DOMParser();
-                        var doc = parser.parseFromString(html, 'text/html');
+                        var doc = new DOMParser().parseFromString(html, 'text/html');
                         var next = doc.querySelector('#salary-results');
-                        if (next) {
-                            target.innerHTML = next.innerHTML;
-                            if (window.history && window.history.pushState) {
-                                window.history.pushState({}, '', link.href);
-                            }
-                        }
+                        var target = document.getElementById('salary-results');
+                        if (!next || !target) throw new Error('Salary results were not returned');
+                        target.innerHTML = next.innerHTML;
+                        window.history.pushState({}, '', pageUrl.toString());
+                        bindEmployeeControls();
+                        bindColumnHeaders();
+                        bindBulkForm(document.getElementById('salary-bulk-form'));
+                        bindEditToggle(document.getElementById('salary-edit-toggle'));
+                        setEditing(editing);
+                        applyStagedUpdates();
+                    })
+                    .catch(function () {
+                        var feedback = document.getElementById('salary-feedback');
+                        if (feedback) feedback.textContent = 'Could not load salary employees. Please try again.';
                     });
             });
-
-            document.addEventListener('click', function (e) {
-                var target = e.target;
-                if (!target.closest || (!target.closest('.filter-toggle') && !target.closest('.column-filter'))) {
-                    document.querySelectorAll('.column-filter').forEach(function (el) { el.style.display = 'none'; });
-                    document.querySelectorAll('.filter-toggle').forEach(function (t) { t.setAttribute('aria-expanded', 'false'); });
-                }
-            });
         });
-
-        function toggleFilter(btn) {
-            var panelId = btn.getAttribute('aria-controls');
-            var panel = panelId ? document.getElementById(panelId) : btn.nextElementSibling;
-            if (!panel) return;
-            document.querySelectorAll('.column-filter').forEach(function (el) { if (el !== panel) el.style.display = 'none'; });
-            document.querySelectorAll('.filter-toggle').forEach(function (t) { if (t !== btn) t.setAttribute('aria-expanded', 'false'); });
-            var isOpen = panel.style.display === 'block';
-            panel.style.display = isOpen ? 'none' : 'block';
-            btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
-        }
-
-        function clearMonthFilter(button) {
-            var form = button.closest('form');
-            if (!form) return;
-            var select = form.querySelector('select');
-            if (select) {
-                select.value = '';
-            }
-            form.submit();
-        }
-
-        function resetAllMonthFilters() {
-            var form = document.createElement('form');
-            form.method = 'get';
-            form.action = '/salary';
-            var yearInput = document.createElement('input');
-            yearInput.type = 'hidden';
-            yearInput.name = 'year';
-            yearInput.value = document.querySelector('input[name="year"]').value;
-            form.appendChild(yearInput);
-            var sortInput = document.createElement('input');
-            sortInput.type = 'hidden';
-            sortInput.name = 'sort';
-            sortInput.value = 'empCode';
-            form.appendChild(sortInput);
-            var dirInput = document.createElement('input');
-            dirInput.type = 'hidden';
-            dirInput.name = 'dir';
-            dirInput.value = 'asc';
-            form.appendChild(dirInput);
-            document.body.appendChild(form);
-            form.submit();
-        }
     </script>
 </section>
 </html>
