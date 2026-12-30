@@ -45,6 +45,7 @@ public class CustomerService {
     private final CacheManager cacheManager;
     private final CacheRefreshService cacheRefreshService;
     private final VendorRepository vendorRepository;
+    private final CustomerServiceAgreementPdfService serviceAgreementPdfService;
 
     public CustomerService(CustomerRepository customerRepository,
                           CustomerDocumentRepository documentRepository,
@@ -53,7 +54,8 @@ public class CustomerService {
                           FileStorageService fileStorageService,
                           CacheManager cacheManager,
                           CacheRefreshService cacheRefreshService,
-                          VendorRepository vendorRepository) {
+                          VendorRepository vendorRepository,
+                          CustomerServiceAgreementPdfService serviceAgreementPdfService) {
         this.customerRepository = customerRepository;
         this.documentRepository = documentRepository;
         this.employeeService = employeeService;
@@ -62,6 +64,7 @@ public class CustomerService {
         this.cacheManager = cacheManager;
         this.cacheRefreshService = cacheRefreshService;
         this.vendorRepository = vendorRepository;
+        this.serviceAgreementPdfService = serviceAgreementPdfService;
     }
 
     @Transactional(readOnly = true)
@@ -157,6 +160,7 @@ public class CustomerService {
         applyForm(customer, form);
         customer = customerRepository.save(customer);
         storeDocumentsIfPresent(customer, documents);
+        storeGeneratedServiceAgreement(customer);
         refreshCustomerCachesSafely();
         log.info("Customer created successfully with id [{}] and code [{}]", customer.getId(), customer.getCustCode());
         return customer;
@@ -421,6 +425,26 @@ public class CustomerService {
                 log.error("Failed to store customer document for customer id [{}]", customer.getId(), ex);
                 throw new BusinessException("Could not store one of the uploaded documents");
             }
+        }
+    }
+
+    private void storeGeneratedServiceAgreement(Customer customer) {
+        byte[] pdf = serviceAgreementPdfService.generate(customer);
+        String filename = "Service Agreement - " + customer.getCustCode() + ".pdf";
+        try {
+            String stored = fileStorageService.storeCustomer(customer.getId(), filename, pdf);
+            CustomerDocument document = new CustomerDocument();
+            document.setCustomer(customer);
+            document.setOriginalFilename(filename);
+            document.setStoredFilename(stored);
+            document.setContentType("application/pdf");
+            document.setFileSize(pdf.length);
+            document.setFileData(pdf);
+            documentRepository.save(document);
+            log.info("Generated service agreement for customer id [{}]", customer.getId());
+        } catch (IOException ex) {
+            log.error("Failed to store service agreement for customer id [{}]", customer.getId(), ex);
+            throw new BusinessException("Could not store the generated patient service agreement", ex);
         }
     }
 

@@ -138,6 +138,12 @@ public class FileStorageService {
         return stored;
     }
 
+    public String storeCustomer(Long customerId, String originalFilename, byte[] content) throws IOException {
+        MultipartFile generatedFile = new MultipartFileAdapter(
+                "documents", originalFilename, "application/pdf", content);
+        return storeCustomer(customerId, generatedFile);
+    }
+
     public Resource load(EmployeeDocument document) {
         if (databaseEnabled && document.getFileData() != null) {
             return new ByteArrayResource(document.getFileData());
