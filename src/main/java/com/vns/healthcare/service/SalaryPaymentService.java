@@ -15,9 +15,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class SalaryPaymentService {
@@ -118,6 +120,12 @@ public class SalaryPaymentService {
         SalaryPayment payment = paymentRepository
                 .findByEmployeeIdAndPayYearAndPayMonth(employeeId, year, month)
                 .orElse(new SalaryPayment());
+        updatePayment(employee, payment, year, month, status, paidOn, notes, advancePayment);
+    }
+
+    private void updatePayment(Employee employee, SalaryPayment payment, int year, int month,
+                               SalaryPayStatus status, LocalDate paidOn, String notes,
+                               BigDecimal advancePayment) {
         payment.setEmployee(employee);
         payment.setPayYear(year);
         payment.setPayMonth(month);
@@ -134,6 +142,81 @@ public class SalaryPaymentService {
             payment.setPaidOn(null);
         }
         paymentRepository.save(payment);
+    }
+
+    @Transactional
+    @CacheEvict(value = {"salary-register", "dashboard-stats"}, allEntries = true)
+    public void markAll(int year, int month, List<Long> employeeIds, List<SalaryPayStatus> statuses, List<String> notes) {
+        markAll(year, month, employeeIds, statuses, notes, null);
+    }
+
+    @Transactional
+    @CacheEvict(value = {"salary-register", "dashboard-stats"}, allEntries = true)
+    public void markAll(int year, int month, List<Long> employeeIds, List<SalaryPayStatus> statuses,
+                       List<String> notes, SalaryPayStatus bulkStatus) {
+        if (month < 1 || month > 12) {
+            throw new BusinessException("Invalid month");
+        }
+        List<Long> updateIds = employeeIds == null ? List.of() : employeeIds;
+        List<SalaryPayStatus> updateStatuses = statuses == null ? List.of() : statuses;
+        if (updateIds.size() != updateStatuses.size()
+                || (notes != null && updateIds.size() != notes.size())) {
+            throw new BusinessException("Salary status updates are incomplete");
+        }
+        Set<Long> uniqueEmployeeIds = new HashSet<Long>();
+        Map<Long, SalaryPayStatus> statusOverrides = new LinkedHashMap<Long, SalaryPayStatus>();
+        Map<Long, String> noteOverrides = new LinkedHashMap<Long, String>();
+        for (int i = 0; i < updateIds.size(); i++) {
+            Long employeeId = updateIds.get(i);
+            if (employeeId == null || updateStatuses.get(i) == null || !uniqueEmployeeIds.add(employeeId)) {
+                throw new BusinessException("Salary status updates contain invalid or duplicate employees");
+            }
+            statusOverrides.put(employeeId, updateStatuses.get(i));
+            if (notes != null) {
+                noteOverrides.put(employeeId, notes.get(i));
+            }
+        }
+        if (bulkStatus == null && statusOverrides.isEmpty()) {
+            return;
+        }
+
+        Map<Long, SalaryMonthView> applicableMonths = new LinkedHashMap<Long, SalaryMonthView>();
+        for (Map.Entry<Employee, List<SalaryMonthView>> entry : register(year).entrySet()) {
+            Employee employee = entry.getKey();
+            if (employee == null || employee.getId() == null) {
+                continue;
+            }
+            List<SalaryMonthView> employeeMonths = entry.getValue();
+            if (employeeMonths == null || employeeMonths.size() < month) {
+                continue;
+            }
+            SalaryMonthView salaryMonth = employeeMonths.get(month - 1);
+            if (salaryMonth != null && salaryMonth.getStatus() != null) {
+                applicableMonths.put(employee.getId(), salaryMonth);
+            }
+        }
+        for (Long employeeId : statusOverrides.keySet()) {
+            if (!applicableMonths.containsKey(employeeId)) {
+                throw new BusinessException("Salary status cannot be set for an employee who is not eligible for this month");
+            }
+        }
+        for (Map.Entry<Long, SalaryMonthView> entry : applicableMonths.entrySet()) {
+            Long employeeId = entry.getKey();
+            boolean hasOverride = statusOverrides.containsKey(employeeId);
+            if (bulkStatus == null && !hasOverride) {
+                continue;
+            }
+            SalaryMonthView salaryMonth = entry.getValue();
+            SalaryPayment payment = salaryMonth.getPayment() == null
+                    ? new SalaryPayment()
+                    : salaryMonth.getPayment();
+            String note = hasOverride && notes != null
+                    ? noteOverrides.get(employeeId)
+                    : payment.getNotes();
+            SalaryPayStatus status = hasOverride ? statusOverrides.get(employeeId) : bulkStatus;
+            Employee employee = employeeService.get(employeeId);
+            updatePayment(employee, payment, year, month, status, null, note, payment.getAdvancePayment());
+        }
     }
 
     public SalaryPayStatus resolveStatus(Employee employee, YearMonth month, SalaryPayment payment, YearMonth now) {
