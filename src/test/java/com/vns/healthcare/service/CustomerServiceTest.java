@@ -7,6 +7,7 @@ import com.vns.healthcare.repository.CustomerDocumentRepository;
 import com.vns.healthcare.repository.CustomerRepository;
 import com.vns.healthcare.repository.VendorRepository;
 import com.vns.healthcare.web.CustomerForm;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -16,9 +17,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,8 +49,19 @@ class CustomerServiceTest {
     @Mock
     private VendorRepository vendorRepository;
 
+    @Mock
+    private CustomerServiceAgreementPdfService serviceAgreementPdfService;
+
     @InjectMocks
     private CustomerService customerService;
+
+    @BeforeEach
+    void setUpAgreementStorage() throws java.io.IOException {
+        lenient().when(serviceAgreementPdfService.generate(any(Customer.class)))
+                .thenReturn(new byte[]{1, 2, 3});
+        lenient().when(fileStorageService.storeCustomer(any(), anyString(), any(byte[].class)))
+                .thenReturn("stored-agreement.pdf");
+    }
 
     @Test
     void create_usesPatientNameAsCustomerIdentity() {
@@ -58,12 +76,33 @@ class CustomerServiceTest {
         form.setAdvancePayment(BigDecimal.ZERO);
 
         when(codeGeneratorService.nextCustomerCode()).thenReturn("CUS-1001");
-        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> savedCustomer(invocation.getArgument(0)));
 
         Customer saved = customerService.create(form);
 
         assertEquals("CUS-1001", saved.getCustCode());
         assertEquals("Sarla Malhotra", saved.getPatientName());
+        org.mockito.ArgumentCaptor<com.vns.healthcare.entity.CustomerDocument> documentCaptor =
+                org.mockito.ArgumentCaptor.forClass(com.vns.healthcare.entity.CustomerDocument.class);
+        org.mockito.Mockito.verify(documentRepository).save(documentCaptor.capture());
+        assertEquals("Service Agreement - CUS-1001.pdf", documentCaptor.getValue().getOriginalFilename());
+        assertEquals("application/pdf", documentCaptor.getValue().getContentType());
+        assertArrayEquals(new byte[]{1, 2, 3}, documentCaptor.getValue().getFileData());
+    }
+
+    @Test
+    void delete_archivesCustomerAndPreservesRelatedRecords() {
+        Customer customer = new Customer();
+        customer.setId(109L);
+        customer.setPatientName("Archived patient");
+        when(customerRepository.findWithEmployee(109L)).thenReturn(java.util.Optional.of(customer));
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        customerService.delete(109L);
+
+        assertTrue(customer.isArchived());
+        verify(customerRepository).save(customer);
+        verify(customerRepository, never()).delete(any(Customer.class));
     }
 
     @Test
@@ -79,7 +118,7 @@ class CustomerServiceTest {
         form.setAdvancePayment(BigDecimal.ZERO);
 
         when(codeGeneratorService.nextCustomerCode()).thenReturn("CUS-1002");
-        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> savedCustomer(invocation.getArgument(0)));
 
         Customer saved = customerService.create(form);
 
@@ -107,7 +146,7 @@ class CustomerServiceTest {
 
         when(codeGeneratorService.nextCustomerCode()).thenReturn("CUS-1003");
         when(vendorRepository.findById(20L)).thenReturn(java.util.Optional.of(vendor));
-        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> savedCustomer(invocation.getArgument(0)));
 
         Customer saved = customerService.create(form);
 
@@ -208,5 +247,12 @@ class CustomerServiceTest {
         assertNull(closed.getAssignedEmployee());
         assertEquals(BigDecimal.valueOf(1500.00), closed.getBilledAmount());
         assertEquals(LocalDate.now(), closed.getServiceClosedDate());
+    }
+
+    private Customer savedCustomer(Customer customer) {
+        if (customer.getId() == null) {
+            customer.setId(100L);
+        }
+        return customer;
     }
 }

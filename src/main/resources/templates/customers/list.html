@@ -239,8 +239,8 @@
                     <div class="row-actions">
                         <a class="btn secondary small" th:href="@{/customers/{id}(id=${c.id})}" th:text="${c.closed} ? 'View' : 'Open'">Open</a>
                         <a class="btn ghost small" th:if="${canWriteCustomers}" th:href="@{/customers/{id}/edit(id=${c.id})}">Edit</a>
-                        <form th:if="${canWriteCustomers}" th:action="@{/customers/{id}/delete(id=${c.id})}" method="post" onsubmit="return confirm('Delete this lead?');">
-                            <button class="btn coral small" type="submit">Delete</button>
+                        <form th:if="${canWriteCustomers}" th:action="@{/customers/{id}/delete(id=${c.id})}" method="post" onsubmit="return confirm('Archive this patient? Related duties, invoices, documents, and payment history will be preserved.');">
+                            <button class="btn coral small" type="submit">Archive</button>
                         </form>
                     </div>
                 </td>

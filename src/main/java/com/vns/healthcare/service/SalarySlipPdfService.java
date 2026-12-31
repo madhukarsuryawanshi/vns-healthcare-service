@@ -459,21 +459,30 @@ public class SalarySlipPdfService {
         }
 
         BigDecimal normalized = value.setScale(2, java.math.RoundingMode.HALF_UP);
-        long whole = normalized.longValue();
-        int paise = normalized.subtract(BigDecimal.valueOf(whole)).movePointRight(2).intValue();
+        boolean negative = normalized.signum() < 0;
+        BigDecimal magnitude = normalized.abs();
+        BigDecimal wholeValue = magnitude.setScale(0, java.math.RoundingMode.DOWN);
+        if (wholeValue.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) {
+            throw new IllegalArgumentException("Amount exceeds the supported range for words");
+        }
+        long whole = wholeValue.longValueExact();
+        int paise = magnitude.subtract(wholeValue).movePointRight(2).intValueExact();
 
         if (whole == 0 && paise == 0) {
             return "Zero Only";
         }
 
-        String words = whole == 0 ? "Zero" : indianNumberInWords(whole);
+        String words = whole == 0 ? "" : indianNumberInWords(whole);
         if (paise > 0) {
-            words += " and " + underOneHundredInWords(paise) + " Paise";
+            words += (words.isEmpty() ? "" : " and ") + underOneHundredInWords(paise) + " Paise";
         }
-        return words + " Only";
+        return (negative ? "Minus " : "") + words + " Only";
     }
 
     private String indianNumberInWords(long number) {
+        if (number < 0) {
+            throw new IllegalArgumentException("Number must not be negative");
+        }
         if (number == 0) {
             return "Zero";
         }
@@ -505,6 +514,9 @@ public class SalarySlipPdfService {
     }
 
     private String underOneThousandInWords(int number) {
+        if (number < 0 || number > 999) {
+            throw new IllegalArgumentException("Number must be between 0 and 999");
+        }
         if (number == 0) {
             return "";
         }
@@ -521,6 +533,9 @@ public class SalarySlipPdfService {
     }
 
     private String underOneHundredInWords(int number) {
+        if (number < 0 || number > 99) {
+            throw new IllegalArgumentException("Number must be between 0 and 99");
+        }
         String[] belowTwenty = {
                 "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
                 "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen",

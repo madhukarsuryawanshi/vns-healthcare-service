@@ -99,6 +99,9 @@ public class Customer extends AuditableEntity {
     @Column(name = "service_closed_date")
     private LocalDate serviceClosedDate;
 
+    @Column(name = "archived", nullable = false, columnDefinition = "boolean not null default false")
+    private boolean archived;
+
     @OneToMany(mappedBy = "customer")
     @OrderBy("uploadedAt DESC")
     private List<CustomerDocument> documents = new ArrayList<CustomerDocument>();
@@ -276,6 +279,14 @@ public class Customer extends AuditableEntity {
         this.serviceClosedDate = serviceClosedDate;
     }
 
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public void setArchived(boolean archived) {
+        this.archived = archived;
+    }
+
     public boolean isClosed() {
         return status == CustomerStatus.CLOSED;
     }
@@ -296,4 +307,3 @@ public class Customer extends AuditableEntity {
         return updatedAt;
     }
 }
-

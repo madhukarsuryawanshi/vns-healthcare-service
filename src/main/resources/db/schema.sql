@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS customers (
     status               VARCHAR(20)  NOT NULL DEFAULT 'NEW',
     billed_amount        DECIMAL(12,2) NULL,
     service_closed_date  DATE         NULL,
+    archived             BIT(1)       NOT NULL DEFAULT 0,
     created_by           VARCHAR(100) NULL,
     updated_by           VARCHAR(100) NULL,
     created_at           DATETIME     NOT NULL,

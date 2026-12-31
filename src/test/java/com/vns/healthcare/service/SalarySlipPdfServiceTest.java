@@ -9,10 +9,12 @@ import com.vns.healthcare.entity.SalaryPayment;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.lang.reflect.InvocationTargetException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SalarySlipPdfServiceTest {
@@ -142,5 +144,47 @@ class SalarySlipPdfServiceTest {
         text = PdfTextExtractor.getTextFromPage(reader, 1);
         reader.close();
         assertTrue(text.contains("Amount In Words: Sixteen Thousand Three Hundred and Twenty Only"));
+    }
+
+    @Test
+    void generate_formatsNegativeNetPayInWords() throws Exception {
+        Employee employee = new Employee();
+        employee.setEmpCode("EMP-NEGATIVE");
+        employee.setFullName("Test Employee");
+        employee.setSalary(new BigDecimal("16000.00"));
+
+        SalaryPayment payment = new SalaryPayment();
+        payment.setAmount(new BigDecimal("16000.00"));
+        payment.setAdvancePayment(new BigDecimal("26000.00"));
+
+        byte[] pdf = service.generate(employee, YearMonth.of(2026, 12), SalaryPayStatus.PAID, payment);
+        PdfReader reader = new PdfReader(pdf);
+        String text = PdfTextExtractor.getTextFromPage(reader, 1);
+        reader.close();
+        assertTrue(text.contains("Amount In Words: Minus Ten Thousand Only"));
+
+        employee.setSalary(new BigDecimal("1000.00"));
+        payment.setAmount(new BigDecimal("1000.00"));
+        payment.setAdvancePayment(new BigDecimal("1000.50"));
+        pdf = service.generate(employee, YearMonth.of(2026, 12), SalaryPayStatus.PAID, payment);
+        reader = new PdfReader(pdf);
+        text = PdfTextExtractor.getTextFromPage(reader, 1);
+        reader.close();
+        assertTrue(text.contains("Amount In Words: Minus Fifty Paise Only"));
+    }
+
+    @Test
+    void underOneHundredInWords_rejectsValuesOutsideItsRange() throws Exception {
+        java.lang.reflect.Method converter = SalarySlipPdfService.class
+                .getDeclaredMethod("underOneHundredInWords", int.class);
+        converter.setAccessible(true);
+
+        InvocationTargetException negative = assertThrows(InvocationTargetException.class,
+                () -> converter.invoke(service, -1));
+        assertTrue(negative.getCause() instanceof IllegalArgumentException);
+
+        InvocationTargetException tooLarge = assertThrows(InvocationTargetException.class,
+                () -> converter.invoke(service, 100));
+        assertTrue(tooLarge.getCause() instanceof IllegalArgumentException);
     }
 }

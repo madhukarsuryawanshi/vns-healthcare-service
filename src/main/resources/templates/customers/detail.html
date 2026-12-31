@@ -9,8 +9,12 @@
         </div>
         <div class="actions">
             <a class="btn ghost" href="/customers" data-back-to-patients="true">Back</a>
-            <a class="btn ghost" th:if="${canWriteCustomers and !customer.closed}" th:href="@{/customers/{id}/edit(id=${customer.id})}">Edit</a>
+            <a class="btn ghost" th:if="${customerWritable and !customer.closed}" th:href="@{/customers/{id}/edit(id=${customer.id})}">Edit</a>
         </div>
+    </div>
+
+    <div class="info-banner" th:if="${archivedCustomer}">
+        This patient is archived. Related documents, invoices, duties, and payment history are preserved and read-only.
     </div>
 
     <div class="info-banner" th:if="${customer.closed}">
@@ -81,13 +85,13 @@
                     <a th:href="@{/employees/{id}(id=${customer.assignedEmployee.id}, returnUrl=@{/customers/{customerId}(customerId=${customer.id}, tab='duty-tab')})}"
                        th:text="${customer.assignedEmployee.empCode} + ' · ' + ${customer.assignedEmployee.fullName}">EMP</a>
                 </p>
-                <form th:if="${canWriteCustomers and !customer.closed}" th:action="@{/customers/{id}/assign(id=${customer.id})}" method="post" style="margin:0;">
+                <form th:if="${customerWritable and !customer.closed}" th:action="@{/customers/{id}/assign(id=${customer.id})}" method="post" style="margin:0;">
                     <input type="hidden" name="employeeId" value=""/>
                     <button class="btn ghost" type="submit">Release employee</button>
                 </form>
             </div>
             <p th:unless="${customer.assignedEmployee != null}" class="sub">No caregiver assigned yet.</p>
-            <form th:if="${canWriteCustomers and !customer.closed}" th:action="@{/customers/{id}/assign(id=${customer.id})}" method="post" style="margin-top:12px">
+            <form th:if="${customerWritable and !customer.closed}" th:action="@{/customers/{id}/assign(id=${customer.id})}" method="post" style="margin-top:12px">
                 <label>Employee</label>
                 <select name="employeeId">
                     <option value="">Unassigned</option>
@@ -105,7 +109,7 @@
 
     <div class="panel" style="margin-top:18px;">
         <h3>Documents</h3>
-        <form th:if="${canWriteCustomers}" th:action="@{/customers/{id}/documents(id=${customer.id})}" method="post" enctype="multipart/form-data" class="search ajax-upload-form" data-refresh-target="case-details-tab">
+        <form th:if="${customerWritable}" th:action="@{/customers/{id}/documents(id=${customer.id})}" method="post" enctype="multipart/form-data" class="search ajax-upload-form" data-refresh-target="case-details-tab">
             <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
             <input type="file" name="documents" multiple/>
             <button class="btn secondary" type="submit">Upload</button>
@@ -121,7 +125,11 @@
                 <td th:text="${#temporals.format(d.uploadedAt, 'dd MMM yyyy HH:mm')}">01 Jan</td>
                 <td style="display:flex; gap:8px; align-items:center">
                     <a href="#" th:attr="data-preview-url=@{/customers/{id}/documents/{docId}(id=${customer.id}, docId=${d.id})}" class="btn ghost small">View</a>
-                    <form th:if="${canWriteCustomers}" th:action="@{/customers/{id}/documents/{docId}/delete(id=${customer.id}, docId=${d.id})}" method="post" class="ajax-delete-form" data-refresh-target="case-details-tab" style="margin:0">
+                    <form th:if="${customerWritable and d.originalFilename != null and #strings.toLowerCase(d.originalFilename).contains('agreement')}" th:action="@{/customers/{id}/documents/{docId}/sign(id=${customer.id}, docId=${d.id})}" method="post" style="margin:0">
+                        <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
+                        <button type="submit" class="btn secondary small">Complete Agreement</button>
+                    </form>
+                    <form th:if="${customerWritable}" th:action="@{/customers/{id}/documents/{docId}/delete(id=${customer.id}, docId=${d.id})}" method="post" class="ajax-delete-form" data-refresh-target="case-details-tab" style="margin:0">
                         <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
                         <button class="btn ghost small" type="submit" data-confirm-delete="true" data-confirm-text="Delete this document?">Delete</button>
                     </form>
@@ -132,7 +140,40 @@
         <p class="empty" th:if="${customer.documents.isEmpty()}">No documents uploaded.</p>
     </div>
 
-    <div class="panel" style="margin-top:18px;" th:if="${canWriteCustomers and !customer.closed}">
+    <div id="service-agreement-sign-modal" class="modal-backdrop" style="display:none">
+        <div class="modal-card" style="max-width:620px">
+            <h3>Complete Service Agreement</h3>
+            <form id="service-agreement-sign-form" method="post">
+                <input th:if="${_csrf != null}" type="hidden" name="_csrf" th:value="${_csrf.token}"/>
+                <div class="grid-2">
+                    <label>Name
+                        <input type="text" name="representativeName" required maxlength="120"/>
+                    </label>
+                    <label>Relationship to patient
+                        <input type="text" name="relationship" required maxlength="120"/>
+                    </label>
+                </div>
+                <div class="grid-2">
+                    <label>Place
+                        <input type="text" name="place" required maxlength="120"/>
+                    </label>
+                    <label>Date &amp; time
+                        <input type="text" id="agreement-signed-at-display" readonly/>
+                    </label>
+                </div>
+                <label>Signature</label>
+                <canvas id="agreement-signature-canvas" width="560" height="180" style="border:1px solid #cbd5e1;width:100%;height:180px;background:#fff"></canvas>
+                <input type="hidden" name="signature" id="agreement-signature-data"/>
+                <div style="display:flex;gap:8px;margin-top:12px">
+                    <button type="button" id="agreement-signature-clear" class="btn ghost">Clear</button>
+                    <button type="submit" class="btn primary">Submit Signed Agreement</button>
+                    <button type="button" id="agreement-signature-close" class="btn ghost">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-top:18px;" th:if="${customerWritable and !customer.closed}">
         <h3>Service close</h3>
         <p class="sub">Select the date on which the patient service should close.</p>
         <form th:action="@{/customers/{id}/close(id=${customer.id})}" method="post"
@@ -363,7 +404,7 @@
                     <td style="padding:8px 10px; border:1px solid var(--line);" th:text="${monthRow.label} + ' ' + ${monthRow.year}">January 2026</td>
                     <td style="padding:8px 10px; border:1px solid var(--line); text-align:right; font-weight:700;" th:text="${monthRow.totalAmount != null} ? ${#numbers.formatDecimal(monthRow.totalAmount, 1, 'COMMA', 2, 'POINT')} : '0.00'">0.00</td>
                     <td style="padding:8px 10px; border:1px solid var(--line);">
-                        <form th:if="${canWriteCustomers and !customer.closed and monthRow.editable}" th:action="@{/customers/{id}/charge-status(id=${customer.id})}" method="post" style="margin:0; display:flex; flex-direction:column; gap:8px;" data-charge-status-form>
+                        <form th:if="${customerWritable and !customer.closed and monthRow.editable}" th:action="@{/customers/{id}/charge-status(id=${customer.id})}" method="post" style="margin:0; display:flex; flex-direction:column; gap:8px;" data-charge-status-form>
                             <input th:if="${_csrf != null}" type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                             <input type="hidden" name="year" th:value="${chargeStatusYear}"/>
                             <input type="hidden" name="chargeYear" th:value="${chargeStatusYear}"/>
@@ -396,7 +437,7 @@
                             <button class="btn secondary small" type="submit" disabled="disabled">Save</button>
                         </div>
                         </form>
-                        <span th:unless="${canWriteCustomers and !customer.closed and monthRow.editable}" class="sub">Not available</span>
+                        <span th:unless="${customerWritable and !customer.closed and monthRow.editable}" class="sub">Not available</span>
                     </td>
                 </tr>
                 </tbody>
@@ -409,7 +450,7 @@
     <div class="panel">
         <h3>Duty roster (date range)</h3>
         <p class="sub">Example: Day-01 to Day-04 Employee A, then Day-05 to Day-10 Employee B. Tick Hold for unpaid days.</p>
-        <form id="customer-duty-range-form" th:if="${canWriteCustomers and !customer.closed}" th:action="@{/customers/{id}/duties(id=${customer.id})}" method="post" class="form-grid">
+        <form id="customer-duty-range-form" th:if="${customerWritable and !customer.closed}" th:action="@{/customers/{id}/duties(id=${customer.id})}" method="post" class="form-grid">
             <div class="field">
                 <label class="req">From</label>
                 <input type="date" name="from" required="required"/>
@@ -486,6 +527,85 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            var agreementModal = document.getElementById('service-agreement-sign-modal');
+            var agreementForm = document.getElementById('service-agreement-sign-form');
+            var signatureCanvas = document.getElementById('agreement-signature-canvas');
+            var signatureContext = signatureCanvas ? signatureCanvas.getContext('2d') : null;
+            var signatureData = document.getElementById('agreement-signature-data');
+            var signatureDrawn = false;
+            var drawing = false;
+
+            function resizeSignatureCanvas() {
+                if (!signatureCanvas) return;
+                var rect = signatureCanvas.getBoundingClientRect();
+                signatureCanvas.width = Math.max(560, Math.round(rect.width));
+                signatureCanvas.height = 180;
+                if (signatureContext) {
+                    signatureContext.lineWidth = 2;
+                    signatureContext.lineCap = 'round';
+                    signatureContext.lineJoin = 'round';
+                    signatureContext.strokeStyle = '#111827';
+                }
+            }
+
+            function signaturePoint(event) {
+                var rect = signatureCanvas.getBoundingClientRect();
+                var clientX = event.touches ? event.touches[0].clientX : event.clientX;
+                var clientY = event.touches ? event.touches[0].clientY : event.clientY;
+                return {x: (clientX - rect.left) * (signatureCanvas.width / rect.width), y: (clientY - rect.top) * (signatureCanvas.height / rect.height)};
+            }
+
+            if (signatureCanvas) {
+                resizeSignatureCanvas();
+                signatureCanvas.addEventListener('pointerdown', function (event) {
+                    drawing = true;
+                    signatureDrawn = true;
+                    signatureCanvas.setPointerCapture(event.pointerId);
+                    var point = signaturePoint(event);
+                    signatureContext.beginPath();
+                    signatureContext.moveTo(point.x, point.y);
+                });
+                signatureCanvas.addEventListener('pointermove', function (event) {
+                    if (!drawing) return;
+                    var point = signaturePoint(event);
+                    signatureContext.lineTo(point.x, point.y);
+                    signatureContext.stroke();
+                });
+                signatureCanvas.addEventListener('pointerup', function () { drawing = false; });
+                signatureCanvas.addEventListener('pointerleave', function () { drawing = false; });
+            }
+
+            document.querySelectorAll('.service-agreement-sign-btn').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    agreementForm.setAttribute('action', button.getAttribute('data-sign-url'));
+                    agreementForm.reset();
+                    if (signatureContext) {
+                        signatureContext.clearRect(0, 0, signatureCanvas.width, signatureCanvas.height);
+                    }
+                    signatureDrawn = false;
+                    var now = new Date();
+                    document.getElementById('agreement-signed-at-display').value = now.toLocaleString();
+                    agreementModal.style.display = 'flex';
+                });
+            });
+
+            document.getElementById('agreement-signature-clear')?.addEventListener('click', function () {
+                if (signatureContext) signatureContext.clearRect(0, 0, signatureCanvas.width, signatureCanvas.height);
+                signatureDrawn = false;
+                signatureData.value = '';
+            });
+            document.getElementById('agreement-signature-close')?.addEventListener('click', function () {
+                agreementModal.style.display = 'none';
+            });
+            agreementForm?.addEventListener('submit', function (event) {
+                if (!signatureDrawn) {
+                    event.preventDefault();
+                    alert('Please draw your signature before submitting.');
+                    return;
+                }
+                signatureData.value = signatureCanvas.toDataURL('image/png');
+            });
+
             var tabButtons = document.querySelectorAll('.customer-tab');
             var tabSections = document.querySelectorAll('.customer-section-panel');
             var params = new URLSearchParams(window.location.search);
