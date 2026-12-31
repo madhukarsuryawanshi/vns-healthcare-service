@@ -475,8 +475,10 @@ public class CustomerController {
                          @RequestParam(value = "chargeYear", required = false) Integer chargeYear,
                          Model model) {
         Customer customer = customerService.get(id);
-        customer.setAssignedEmployee(dutyService.resolveCurrentAssignedEmployee(customer));
-        dutyService.continueFromLatestRow(customer);
+        if (!customer.isArchived()) {
+            customer.setAssignedEmployee(dutyService.resolveCurrentAssignedEmployee(customer));
+            dutyService.continueFromLatestRow(customer);
+        }
         YearMonth yearMonth = parseMonth(month);
         int selectedChargeYear = chargeYear == null ? YearMonth.now().getYear() : chargeYear;
         LocalDate from = yearMonth.atDay(1);
@@ -500,6 +502,9 @@ public class CustomerController {
         model.addAttribute("page", "customers");
         model.addAttribute("today", LocalDate.now());
         model.addAttribute("customer", customer);
+        model.addAttribute("customerWritable",
+                Boolean.TRUE.equals(model.getAttribute("canWriteCustomers")) && !customer.isArchived());
+        model.addAttribute("archivedCustomer", customer.isArchived());
         String customerTypeLabel = "Individual";
         if ("VENDOR".equals(customer.getCustomerType()) && customer.getVendor() != null
                 && customer.getVendor().getVendorName() != null) {
@@ -809,8 +814,9 @@ public class CustomerController {
     @GetMapping("/{id:\\d+}/edit")
     public String editForm(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
         Customer customer = customerService.get(id);
-        if (customer.isClosed()) {
-            redirectAttributes.addFlashAttribute("error", "Closed services cannot be edited.");
+        if (customer.isArchived() || customer.isClosed()) {
+            redirectAttributes.addFlashAttribute("error",
+                    customer.isArchived() ? "Archived patients cannot be edited." : "Closed services cannot be edited.");
             return "redirect:/customers/" + id;
         }
         model.addAttribute("page", "customers");
@@ -853,7 +859,7 @@ public class CustomerController {
     @PostMapping("/{id:\\d+}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         customerService.delete(id);
-        redirectAttributes.addFlashAttribute("success", "Lead removed.");
+        redirectAttributes.addFlashAttribute("success", "Patient archived. Related history has been preserved.");
         return "redirect:/customers";
     }
 
@@ -1004,6 +1010,22 @@ public class CustomerController {
             redirectAttributes.addFlashAttribute("success", "Documents uploaded.");
         } catch (BusinessException ex) {
             log.error("Customer document upload failed for id [{}]", id, ex);
+            redirectAttributes.addFlashAttribute("error", ex.getMessage());
+        }
+        return "redirect:/customers/" + id;
+    }
+
+    @PreAuthorize("hasAuthority('customers:write') or hasRole('ADMIN')")
+    @PostMapping("/{id:\\d+}/documents/{docId}/sign")
+    public String sendServiceAgreementForSigning(@PathVariable Long id,
+                                                 @PathVariable Long docId,
+                                                 RedirectAttributes redirectAttributes) {
+        try {
+            customerService.sendServiceAgreementForSigning(id, docId);
+            redirectAttributes.addFlashAttribute("success",
+                    "Service agreement sent for customer signature by email and/or WhatsApp.");
+        } catch (BusinessException ex) {
+            log.error("Service agreement delivery failed for customer [{}], document [{}]", id, docId, ex);
             redirectAttributes.addFlashAttribute("error", ex.getMessage());
         }
         return "redirect:/customers/" + id;

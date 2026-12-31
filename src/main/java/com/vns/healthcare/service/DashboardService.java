@@ -41,7 +41,7 @@ public class DashboardService {
         stats.put("employees", employeeRepository.count());
         stats.put("activeEmployees", employeeRepository.countByStatus(EmployeeStatus.ACTIVE));
         stats.put("onboarded", employeeRepository.countByOnboardedTrue());
-        stats.put("customers", customerRepository.count());
+        stats.put("customers", customerRepository.countActiveCustomers());
         stats.put("assignedCases", customerRepository.countByAssignedEmployeeIsNotNull());
         stats.put("presentToday", attendanceRepository.countByAttendanceDateAndStatus(LocalDate.now(), AttendanceStatus.PRESENT));
         log.debug("Dashboard stats generated: {}", stats);

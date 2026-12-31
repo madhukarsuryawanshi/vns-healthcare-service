@@ -20,9 +20,12 @@ import java.time.LocalDate;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -85,6 +88,21 @@ class CustomerServiceTest {
         assertEquals("Service Agreement - CUS-1001.pdf", documentCaptor.getValue().getOriginalFilename());
         assertEquals("application/pdf", documentCaptor.getValue().getContentType());
         assertArrayEquals(new byte[]{1, 2, 3}, documentCaptor.getValue().getFileData());
+    }
+
+    @Test
+    void delete_archivesCustomerAndPreservesRelatedRecords() {
+        Customer customer = new Customer();
+        customer.setId(109L);
+        customer.setPatientName("Archived patient");
+        when(customerRepository.findWithEmployee(109L)).thenReturn(java.util.Optional.of(customer));
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        customerService.delete(109L);
+
+        assertTrue(customer.isArchived());
+        verify(customerRepository).save(customer);
+        verify(customerRepository, never()).delete(any(Customer.class));
     }
 
     @Test

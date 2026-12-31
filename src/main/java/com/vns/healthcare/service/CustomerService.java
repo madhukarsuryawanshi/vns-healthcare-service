@@ -28,6 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -46,6 +47,8 @@ public class CustomerService {
     private final CacheRefreshService cacheRefreshService;
     private final VendorRepository vendorRepository;
     private final CustomerServiceAgreementPdfService serviceAgreementPdfService;
+    private final SignedServiceAgreementPdfService signedServiceAgreementPdfService;
+    private final ServiceAgreementDeliveryService serviceAgreementDeliveryService;
 
     public CustomerService(CustomerRepository customerRepository,
                           CustomerDocumentRepository documentRepository,
@@ -55,7 +58,9 @@ public class CustomerService {
                           CacheManager cacheManager,
                           CacheRefreshService cacheRefreshService,
                           VendorRepository vendorRepository,
-                          CustomerServiceAgreementPdfService serviceAgreementPdfService) {
+                          CustomerServiceAgreementPdfService serviceAgreementPdfService,
+                          SignedServiceAgreementPdfService signedServiceAgreementPdfService,
+                          ServiceAgreementDeliveryService serviceAgreementDeliveryService) {
         this.customerRepository = customerRepository;
         this.documentRepository = documentRepository;
         this.employeeService = employeeService;
@@ -65,6 +70,8 @@ public class CustomerService {
         this.cacheRefreshService = cacheRefreshService;
         this.vendorRepository = vendorRepository;
         this.serviceAgreementPdfService = serviceAgreementPdfService;
+        this.signedServiceAgreementPdfService = signedServiceAgreementPdfService;
+        this.serviceAgreementDeliveryService = serviceAgreementDeliveryService;
     }
 
     @Transactional(readOnly = true)
@@ -183,15 +190,21 @@ public class CustomerService {
     @CacheEvict(value = {"customer-lists", "customer-pages", "customerById", "dashboard-stats"}, allEntries = true)
     public void delete(Long id) {
         Customer customer = get(id);
+        if (customer.isArchived()) {
+            return;
+        }
         log.info("Deleting customer id [{}] [{}]", id, customer.getPatientName());
-        customerRepository.delete(customer);
+        customer.setArchived(true);
+        customerRepository.save(customer);
         refreshCustomerCachesSafely();
-        log.info("Customer id [{}] deleted successfully", id);
+        log.info("Customer id [{}] archived with related history preserved", id);
     }
 
     @Transactional
     @CacheEvict(value = {"customer-lists", "customer-pages", "customerById"}, allEntries = true)
     public void addDocuments(Long id, MultipartFile[] files) {
+        Customer customer = get(id);
+        assertNotArchived(customer);
         if (files == null || files.length == 0) {
             log.warn("Customer document upload rejected for id [{}]: no files", id);
             throw new BusinessException("Choose one or more documents to upload");
@@ -212,7 +225,7 @@ public class CustomerService {
                 throw new BusinessException("File is too large. Maximum allowed size is " + (maxBytes / (1024 * 1024)) + " MB.");
             }
         }
-        storeDocumentsIfPresent(get(id), files);
+        storeDocumentsIfPresent(customer, files);
     }
 
     @Transactional(readOnly = true)
@@ -225,9 +238,72 @@ public class CustomerService {
         return document;
     }
 
+    public void sendServiceAgreementForSigning(Long customerId, Long documentId) {
+        Customer customer = get(customerId);
+        assertNotArchived(customer);
+        CustomerDocument document = getDocument(customerId, documentId);
+        if (document.getOriginalFilename() == null
+                || !document.getOriginalFilename().toLowerCase().contains("agreement")) {
+            throw new BusinessException("Selected document is not a service agreement");
+        }
+        serviceAgreementDeliveryService.send(customer, document);
+    }
+
+    @Transactional
+    @CacheEvict(value = {"customer-lists", "customer-pages", "customerById"}, allEntries = true)
+    public void signServiceAgreement(Long customerId, Long documentId, String representativeName,
+                                     String relationship, String place,
+                                     String signatureDataUrl) {
+        Customer customer = get(customerId);
+        assertNotArchived(customer);
+        CustomerDocument document = getDocument(customerId, documentId);
+        if (representativeName == null || representativeName.trim().isEmpty()) {
+            throw new BusinessException("Representative name is required");
+        }
+        if (relationship == null || relationship.trim().isEmpty()) {
+            throw new BusinessException("Relationship to patient is required");
+        }
+        if (place == null || place.trim().isEmpty()) {
+            throw new BusinessException("Place is required");
+        }
+        if (signatureDataUrl == null || signatureDataUrl.trim().isEmpty()) {
+            throw new BusinessException("Signature is required");
+        }
+        if (document.getOriginalFilename() == null
+                || !document.getOriginalFilename().toLowerCase().contains("agreement")) {
+            throw new BusinessException("Selected document is not a service agreement");
+        }
+
+        byte[] source = document.getFileData();
+        if (source == null || source.length == 0) {
+            throw new BusinessException("Generated service agreement is unavailable");
+        }
+
+        byte[] signedPdf = signedServiceAgreementPdfService.sign(
+                source, representativeName, relationship, place, signatureDataUrl,
+                LocalDateTime.now());
+        String filename = "Signed Service Agreement - " + customer.getCustCode() + ".pdf";
+        try {
+            String stored = fileStorageService.storeCustomer(customerId, filename, signedPdf);
+            CustomerDocument signedDocument = new CustomerDocument();
+            signedDocument.setCustomer(customer);
+            signedDocument.setOriginalFilename(filename);
+            signedDocument.setStoredFilename(stored);
+            signedDocument.setContentType("application/pdf");
+            signedDocument.setFileSize(signedPdf.length);
+            signedDocument.setFileData(signedPdf);
+            documentRepository.save(signedDocument);
+            refreshCustomerCachesSafely();
+        } catch (IOException ex) {
+            log.error("Failed to store signed service agreement for customer [{}]", customerId, ex);
+            throw new BusinessException("Could not store the signed service agreement");
+        }
+    }
+
     @Transactional
     @CacheEvict(value = {"customer-lists", "customer-pages", "customerById"}, allEntries = true)
     public void deleteDocument(Long customerId, Long documentId) {
+        assertNotArchived(get(customerId));
         CustomerDocument document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new BusinessException("Document not found"));
         if (!document.getCustomer().getId().equals(customerId)) {
@@ -302,6 +378,7 @@ public class CustomerService {
     @CacheEvict(value = {"customer-lists", "customer-pages", "customerById"}, allEntries = true)
     public Customer applyAdvancePayment(Long customerId, java.math.BigDecimal amountUsed) {
         Customer customer = get(customerId);
+        assertNotArchived(customer);
         java.math.BigDecimal current = customer.getAdvancePayment() == null ? java.math.BigDecimal.ZERO : customer.getAdvancePayment();
         java.math.BigDecimal used = amountUsed == null ? java.math.BigDecimal.ZERO : amountUsed;
         if (used.compareTo(java.math.BigDecimal.ZERO) <= 0) {
@@ -332,8 +409,15 @@ public class CustomerService {
     }
 
     public void assertOpen(Customer customer) {
+        assertNotArchived(customer);
         if (customer.isClosed()) {
             throw new BusinessException("This service is closed and cannot be changed");
+        }
+    }
+
+    public void assertNotArchived(Customer customer) {
+        if (customer.isArchived()) {
+            throw new BusinessException("This patient is archived and cannot be changed");
         }
     }
 
@@ -489,6 +573,7 @@ public class CustomerService {
         detached.setAdvancePayment(customer.getAdvancePayment());
         detached.setBilledAmount(customer.getBilledAmount());
         detached.setServiceClosedDate(customer.getServiceClosedDate());
+        detached.setArchived(customer.isArchived());
         detached.setStatus(customer.getStatus());
         detached.setAssignedEmployee(customer.getAssignedEmployee() == null ? null : detachEmployeeForCache(customer.getAssignedEmployee()));
         detached.setDocuments(new java.util.ArrayList<CustomerDocument>());
