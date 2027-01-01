@@ -19,6 +19,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import java.util.Collections;
 import java.util.List;
@@ -48,6 +50,9 @@ class EmployeeControllerTest {
     private EmployeeBrochurePdfService employeeBrochurePdfService;
 
     @Mock
+    private com.vns.healthcare.service.EmployeeOfferLetterPdfService employeeOfferLetterPdfService;
+
+    @Mock
     private WhatsAppBusinessService whatsAppBusinessService;
 
     @Mock
@@ -58,7 +63,7 @@ class EmployeeControllerTest {
     @BeforeEach
     void setUp() {
         controller = new EmployeeController(employeeService, fileStorageService, salaryPaymentService, salarySlipPdfService,
-                employeeBrochurePdfService, whatsAppBusinessService, userActivityService);
+                employeeBrochurePdfService, employeeOfferLetterPdfService, whatsAppBusinessService, userActivityService);
     }
 
     @Test
@@ -147,5 +152,44 @@ class EmployeeControllerTest {
                 () -> controller.salarySlip(7L, 2026, 12));
 
         assertEquals("Salary is Pending", exception.getReason());
+    }
+
+    @Test
+    void offerLetter_returnsGeneratedPdfAttachment() {
+        Employee employee = new Employee();
+        employee.setId(7L);
+        employee.setEmpCode("EMP-1007");
+        employee.setFullName("Anita");
+        when(employeeService.get(7L)).thenReturn(employee);
+        when(employeeOfferLetterPdfService.generate(employee)).thenReturn(new byte[]{4, 5, 6});
+
+        var response = controller.offerLetter(7L);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("application/pdf", response.getHeaders().getContentType().toString());
+        assertEquals("inline; filename=\"offer-letter-EMP-1007.pdf\"",
+                response.getHeaders().getFirst(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION));
+        assertEquals("no-store",
+                response.getHeaders().getFirst(org.springframework.http.HttpHeaders.CACHE_CONTROL));
+        assertArrayEquals(new byte[]{4, 5, 6}, response.getBody());
+    }
+
+    @Test
+    void create_generatesOfferLetterWhenRequested() {
+        com.vns.healthcare.web.EmployeeForm form = new com.vns.healthcare.web.EmployeeForm();
+        Employee saved = new Employee();
+        saved.setId(12L);
+        saved.setEmpCode("EMP-1012");
+        saved.setFullName("Anita");
+        when(employeeService.create(form, null)).thenReturn(saved);
+        when(employeeOfferLetterPdfService.generate(saved)).thenReturn(new byte[]{7, 8, 9});
+
+        Object result = controller.create(form, new BeanPropertyBindingResult(form, "form"), null,
+                true, new ExtendedModelMap(), new RedirectAttributesModelMap());
+
+        org.springframework.http.ResponseEntity<?> response =
+                (org.springframework.http.ResponseEntity<?>) result;
+        assertEquals(200, response.getStatusCode().value());
+        assertArrayEquals(new byte[]{7, 8, 9}, (byte[]) response.getBody());
     }
 }
