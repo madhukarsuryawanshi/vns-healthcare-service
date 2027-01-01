@@ -21,7 +21,9 @@ import org.springframework.http.ResponseEntity;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.TextStyle;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -111,38 +113,44 @@ class AdminControllerTest {
 
     @Test
     void bankStatements_groupsPastAndFutureRowsByMonthAndUsesCurrentMonthForEmptyTables() {
-        BusinessBankStatementTable november = new BusinessBankStatementTable();
-        november.setId(1L);
-        BusinessBankStatement novemberRow = new BusinessBankStatement();
-        novemberRow.setTransactionDate(LocalDate.of(2026, 11, 5));
-        november.getRows().add(novemberRow);
+        YearMonth currentMonth = YearMonth.now();
+        YearMonth pastMonth = currentMonth.minusMonths(1);
+        YearMonth futureMonth = currentMonth.plusMonths(1);
 
-        BusinessBankStatementTable january = new BusinessBankStatementTable();
-        january.setId(2L);
-        BusinessBankStatement januaryRow = new BusinessBankStatement();
-        januaryRow.setTransactionDate(LocalDate.of(2027, 1, 10));
-        january.getRows().add(januaryRow);
+        BusinessBankStatementTable pastTable = new BusinessBankStatementTable();
+        pastTable.setId(1L);
+        BusinessBankStatement pastRow = new BusinessBankStatement();
+        pastRow.setTransactionDate(pastMonth.atDay(5));
+        pastTable.getRows().add(pastRow);
+
+        BusinessBankStatementTable futureTable = new BusinessBankStatementTable();
+        futureTable.setId(2L);
+        BusinessBankStatement futureRow = new BusinessBankStatement();
+        futureRow.setTransactionDate(futureMonth.atDay(10));
+        futureTable.getRows().add(futureRow);
 
         BusinessBankStatementTable empty = new BusinessBankStatementTable();
         empty.setId(3L);
 
         when(businessBankStatementTableRepository.findAllByOrderByIdDesc())
-                .thenReturn(List.of(empty, january, november));
+                .thenReturn(List.of(empty, futureTable, pastTable));
         ExtendedModelMap model = new ExtendedModelMap();
 
         controller.allBankStatements(model, "asc");
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> groups = (List<Map<String, Object>>) model.getAttribute("monthGroups");
-        assertEquals(YearMonth.now(), controller.findTableMonth(empty, YearMonth.now()));
-        assertEquals(YearMonth.of(2026, 11), controller.findTableMonth(november, YearMonth.now()));
-        String currentMonthLabel = YearMonth.now().getMonth().name().substring(0, 1)
-                + YearMonth.now().getMonth().name().substring(1).toLowerCase()
-                + "-" + YearMonth.now().getYear();
-        assertEquals("November-2026", groups.get(0).get("label"));
-        assertEquals(currentMonthLabel, groups.get(1).get("label"));
-        assertEquals("January-2027", groups.get(2).get("label"));
+        assertEquals(currentMonth, controller.findTableMonth(empty, currentMonth));
+        assertEquals(pastMonth, controller.findTableMonth(pastTable, currentMonth));
+        assertEquals(3, groups.size());
+        assertEquals(monthLabel(pastMonth), groups.get(0).get("label"));
+        assertEquals(monthLabel(currentMonth), groups.get(1).get("label"));
+        assertEquals(monthLabel(futureMonth), groups.get(2).get("label"));
         assertEquals("asc", model.getAttribute("monthSort"));
+    }
+
+    private String monthLabel(YearMonth month) {
+        return month.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + "-" + month.getYear();
     }
 
     @Test

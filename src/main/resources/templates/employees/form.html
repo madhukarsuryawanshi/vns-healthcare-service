@@ -125,8 +125,24 @@
             </div>
             <div class="actions" style="margin-top:20px">
                 <button class="btn" type="submit" th:text="${mode == 'create'} ? 'Save employee' : 'Save changes'">Save</button>
+                <button class="btn secondary" th:if="${mode == 'create'}" type="submit"
+                        name="generateOfferLetter" value="true" formtarget="offerLetterPopup"
+                        data-offer-letter-popup-trigger="true">Generate offer letter</button>
             </div>
         </form>
     </div>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const button = document.querySelector('[data-offer-letter-popup-trigger]');
+            if (!button) return;
+
+            button.addEventListener('click', function () {
+                const popup = window.open('about:blank', 'offerLetterPopup',
+                    'width=1000,height=800,resizable=yes,scrollbars=yes');
+                button.formTarget = popup ? 'offerLetterPopup' : '_self';
+                if (popup) popup.focus();
+            });
+        });
+    </script>
 </section>
 </html>

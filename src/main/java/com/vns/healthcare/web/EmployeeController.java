@@ -6,6 +6,7 @@ import com.vns.healthcare.entity.Employee;
 import com.vns.healthcare.entity.EmployeeDocument;
 import com.vns.healthcare.exception.BusinessException;
 import com.vns.healthcare.service.EmployeeBrochurePdfService;
+import com.vns.healthcare.service.EmployeeOfferLetterPdfService;
 import com.vns.healthcare.service.EmployeeService;
 import com.vns.healthcare.service.FileStorageService;
 import com.vns.healthcare.service.SalaryPaymentService;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -62,6 +64,7 @@ public class EmployeeController {
     private final SalaryPaymentService salaryPaymentService;
     private final SalarySlipPdfService salarySlipPdfService;
     private final EmployeeBrochurePdfService employeeBrochurePdfService;
+    private final EmployeeOfferLetterPdfService employeeOfferLetterPdfService;
     private final WhatsAppBusinessService whatsAppBusinessService;
     private final com.vns.healthcare.security.UserActivityService userActivityService;
     private final Map<String, SuggestionCacheEntry> suggestionCache = new ConcurrentHashMap<String, SuggestionCacheEntry>();
@@ -71,6 +74,7 @@ public class EmployeeController {
                               SalaryPaymentService salaryPaymentService,
                               SalarySlipPdfService salarySlipPdfService,
                               EmployeeBrochurePdfService employeeBrochurePdfService,
+                              EmployeeOfferLetterPdfService employeeOfferLetterPdfService,
                               WhatsAppBusinessService whatsAppBusinessService,
                               com.vns.healthcare.security.UserActivityService userActivityService) {
         this.employeeService = employeeService;
@@ -78,6 +82,7 @@ public class EmployeeController {
         this.salaryPaymentService = salaryPaymentService;
         this.salarySlipPdfService = salarySlipPdfService;
         this.employeeBrochurePdfService = employeeBrochurePdfService;
+        this.employeeOfferLetterPdfService = employeeOfferLetterPdfService;
         this.whatsAppBusinessService = whatsAppBusinessService;
         this.userActivityService = userActivityService;
     }
@@ -396,9 +401,10 @@ public class EmployeeController {
 
     @PreAuthorize("hasAuthority('employees:write') or hasRole('ADMIN')")
     @PostMapping
-    public String create(@Valid @ModelAttribute("form") EmployeeForm form,
+    public Object create(@Valid @ModelAttribute("form") EmployeeForm form,
                          BindingResult bindingResult,
                          @RequestParam(value = "documents", required = false) MultipartFile[] documents,
+                         @RequestParam(value = "generateOfferLetter", required = false, defaultValue = "false") boolean generateOfferLetter,
                          Model model,
                          RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
@@ -412,6 +418,9 @@ public class EmployeeController {
             userActivityService.logCurrentUser("CREATE", "EMPLOYEE", saved.getId(),
                     "Created employee " + saved.getEmpCode() + " - " + saved.getFullName());
             log.info("Created employee [{}] with employee code [{}]", form.getFullName(), saved.getEmpCode());
+            if (generateOfferLetter) {
+                return offerLetterResponse(saved);
+            }
             redirectAttributes.addFlashAttribute("success", "Employee " + saved.getEmpCode() + " added.");
             return "redirect:/employees/" + saved.getId();
         } catch (BusinessException ex) {
@@ -421,6 +430,24 @@ public class EmployeeController {
             model.addAttribute("error", ex.getMessage());
             return "employees/form";
         }
+    }
+
+    @PreAuthorize("hasAuthority('employees:read') or hasAuthority('employees:write') or hasRole('ADMIN')")
+    @GetMapping("/{id:\\d+}/offer-letter.pdf")
+    public ResponseEntity<byte[]> offerLetter(@PathVariable Long id) {
+        return offerLetterResponse(employeeService.get(id));
+    }
+
+    private ResponseEntity<byte[]> offerLetterResponse(Employee employee) {
+        byte[] pdf = employeeOfferLetterPdfService.generate(employee);
+        String empCode = employee.getEmpCode() == null ? "employee"
+                : employee.getEmpCode().replaceAll("[^A-Za-z0-9_-]", "");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"offer-letter-" + empCode + ".pdf\"")
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 
     @GetMapping("/{id}/salary-fragment")
